@@ -8,7 +8,12 @@ fn main() {
     let mut iso = engine_image::iso::IsoReader::open(f).expect("parse iso");
     let entries = iso.walk().expect("walk");
     for e in &entries {
-        println!("{}{} {}", if e.is_dir { "d " } else { "f " }, e.path, e.size);
+        println!(
+            "{}{} {}",
+            if e.is_dir { "d " } else { "f " },
+            e.path,
+            e.size
+        );
     }
     if args.len() >= 4 {
         let needle = &args[2];
