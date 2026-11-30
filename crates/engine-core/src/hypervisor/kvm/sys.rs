@@ -190,10 +190,16 @@ impl KvmSegment {
     /// `arch::boot::setup` (selector 0x10): the kernel never reloads CS
     /// before its own `lgdt`, so a stale selector points it at a null
     /// descriptor and the first exception triple-faults.
+    ///
+    /// The limit is 4 GiB - 1 with granularity 0: on nested-KVM hosts
+    /// (runners under Hyper-V/EVMCS) the stored granularity bit was
+    /// observed to come back 0, which with a 0xFFFFF limit collapses the
+    /// segment to 1 MiB and faults the kernel entry at 0x100000. A full
+    /// 32-bit limit needs no granularity bit and is immune to that.
     pub fn code32() -> KvmSegment {
         KvmSegment {
             base: 0,
-            limit: 0xFFFFF,
+            limit: 0xFFFF_FFFF,
             selector: crate::consts::BOOT_CS_SELECTOR,
             type_: 11, // exec/read/accessed
             present: 1,
@@ -201,18 +207,19 @@ impl KvmSegment {
             db: 1,
             s: 1,
             l: 0,
-            g: 1,
+            g: 0,
             avl: 0,
             unusable: 0,
             padding: 0,
         }
     }
 
-    /// Flat 32-bit data segment on the `__BOOT_DS` selector (0x18).
+    /// Flat 32-bit data segment on the `__BOOT_DS` selector (0x18). See
+    /// `code32` for why the limit is 4 GiB - 1 with granularity 0.
     pub fn data32() -> KvmSegment {
         KvmSegment {
             base: 0,
-            limit: 0xFFFFF,
+            limit: 0xFFFF_FFFF,
             selector: crate::consts::BOOT_DS_SELECTOR,
             type_: 3, // read/write/accessed
             present: 1,
@@ -220,7 +227,7 @@ impl KvmSegment {
             db: 1,
             s: 1,
             l: 0,
-            g: 1,
+            g: 0,
             avl: 0,
             unusable: 0,
             padding: 0,

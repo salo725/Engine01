@@ -709,7 +709,7 @@ impl KvmVcpu {
             return;
         }
         eprintln!(
-            "engine01: vcpu{} {label}: rip={:#x} rflags={:#x} cs=sel{:#x} type{} d{} l{} g{} unusable{} ss=sel{:#x} type{} tr=sel{:#x} type{} cr0={:#x} cr3={:#x} cr4={:#x} efer={:#x}",
+            "engine01: vcpu{} {label}: rip={:#x} rflags={:#x} cs=sel{:#x} type{} d{} l{} g{} lim{:#x} unusable{} ss=sel{:#x} type{} tr=sel{:#x} type{} cr0={:#x} cr3={:#x} cr4={:#x} efer={:#x}",
             self.id,
             regs.rip,
             regs.rflags,
@@ -718,6 +718,7 @@ impl KvmVcpu {
             sregs.cs.db,
             sregs.cs.l,
             sregs.cs.g,
+            sregs.cs.limit,
             sregs.cs.unusable,
             sregs.ss.selector,
             sregs.ss.type_,
