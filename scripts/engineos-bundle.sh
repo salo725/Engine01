@@ -6,6 +6,11 @@
 set -euo pipefail
 
 WORK="$1"; ID="$2"; NAME="$3"; VERSION="$4"
+# Canonicalize to an absolute path: the initrd patch below runs inside a
+# subshell that cd's away, where a relative work path no longer resolves
+# (that is exactly how the first ioports-dump patch silently failed:
+# `gzip -dc` looked for work/out/... from inside work/rdpatch).
+WORK="$(cd "$WORK" && pwd)"
 ISO="$WORK/iso"
 SRC="$WORK/system_unpacked"
 OUT="$WORK/out/$ID"
