@@ -567,7 +567,10 @@ impl Vcpu for KvmVcpu {
         sregs.cr0 |= X86_CR0_PE;
         if let Ok(v) = std::env::var("ENGINE01_BOOT_CR0") {
             if let Ok(v) = u64::from_str_radix(v.trim_start_matches("0x"), 16) {
-                eprintln!("engine01: boot CR0 override {v:#x} (default was {:#x})", sregs.cr0);
+                eprintln!(
+                    "engine01: boot CR0 override {v:#x} (default was {:#x})",
+                    sregs.cr0
+                );
                 sregs.cr0 = v;
             }
         }
