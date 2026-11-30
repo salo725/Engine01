@@ -12,10 +12,14 @@ OUT="$WORK/out/$ID"
 mkdir -p "$OUT"
 
 echo "== Layout =="
-# disk: ext4 with /android-9.0-r2/system.img (the debloated ext4 system)
+# disk: ext4 mirroring the android-x86 installed layout
+# (verified against the 9.0-r2 ISO: /kernel, /initrd.img, /ramdisk.img, /system.sfs)
 DISKROOT="$WORK/diskroot/android-9.0-r2"
 mkdir -p "$DISKROOT"
 cp "$SRC/system.img" "$DISKROOT/system.img"
+cp "$ISO/kernel" "$DISKROOT/kernel"
+cp "$ISO/initrd.img" "$DISKROOT/initrd.img"
+cp "$ISO/ramdisk.img" "$DISKROOT/ramdisk.img"
 [ -f "$ISO/system.sfs" ] && cp "$ISO/system.sfs" "$DISKROOT/" || true
 mkdir -p "$WORK/diskroot/data"
 
@@ -26,9 +30,9 @@ sudo mount -o loop "$OUT/disk.img" "$MNT"
 sudo cp -a "$WORK/diskroot/." "$MNT/"
 sudo umount "$MNT"
 
-# kernel + ramdisk for direct-boot (boot protocol, no BIOS)
-cp "$ISO/boot/vmlinuz" "$OUT/kernel"
-cp "$ISO/boot/initrd.img" "$OUT/ramdisk.img"
+# kernel + initrd for direct-boot (boot protocol, no BIOS/GRUB needed)
+cp "$ISO/kernel" "$OUT/kernel"
+cp "$ISO/initrd.img" "$OUT/ramdisk.img"
 
 # data template: small empty ext4
 dd if=/dev/zero of="$OUT/data-template.img" bs=1M count=256 status=none
