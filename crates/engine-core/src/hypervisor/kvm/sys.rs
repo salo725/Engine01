@@ -191,15 +191,22 @@ impl KvmSegment {
     /// before its own `lgdt`, so a stale selector points it at a null
     /// descriptor and the first exception triple-faults.
     ///
-    /// The limit is 4 GiB - 1 with granularity 0: on nested-KVM hosts
-    /// (runners under Hyper-V/EVMCS) the stored granularity bit was
-    /// observed to come back 0, which with a 0xFFFFF limit collapses the
-    /// segment to 1 MiB and faults the kernel entry at 0x100000. A full
-    /// 32-bit limit needs no granularity bit and is immune to that.
+    /// The granularity bit stored via KVM_SET_SREGS round-trips
+    /// NONDETERMINISTICALLY on nested-KVM hosts (runners under
+    /// Hyper-V/EVMCS): setting it read back clear (collapsing a 0xFFFFF
+    /// limit to 1 MiB, faulting the kernel entry at 0x100000), and
+    /// clearing it read back set. The limit therefore has to be safe
+    /// under BOTH values: 0x1FFFFFF (32 MiB - 1) covers the kernel
+    /// entry, the decompressor's early BSS and its initial page-table
+    /// builds - everything the CPU touches under these descriptors
+    /// before the kernel loads its own GDT - and if the bit does come
+    /// back set it covers 128 GiB. A 0xFFFFFFFF limit is NOT safe: with
+    /// the bit clear it is rejected at VM-entry with FAIL_ENTRY
+    /// 0x80000021 (invalid guest state).
     pub fn code32() -> KvmSegment {
         KvmSegment {
             base: 0,
-            limit: 0xFFFF_FFFF,
+            limit: 0x1FF_FFFF,
             selector: crate::consts::BOOT_CS_SELECTOR,
             type_: 11, // exec/read/accessed
             present: 1,
@@ -215,11 +222,11 @@ impl KvmSegment {
     }
 
     /// Flat 32-bit data segment on the `__BOOT_DS` selector (0x18). See
-    /// `code32` for why the limit is 4 GiB - 1 with granularity 0.
+    /// `code32` for the flip-safe limit/granularity rationale.
     pub fn data32() -> KvmSegment {
         KvmSegment {
             base: 0,
-            limit: 0xFFFF_FFFF,
+            limit: 0x1FF_FFFF,
             selector: crate::consts::BOOT_DS_SELECTOR,
             type_: 3, // read/write/accessed
             present: 1,
