@@ -119,6 +119,23 @@ jobs:
           cp engineos-9.0-r2-gaming/data-template.img data.img
           ls -la engineos-9.0-r2-gaming
 
+      - name: Dump boot initrd (diagnostic)
+        run: |
+          mkdir -p /tmp/rd && cd /tmp/rd
+          # concatenated archives: patched /init overlay appended by the
+          # bundle builder; both streams must list
+          gzip -dc "$GITHUB_WORKSPACE/engineos-9.0-r2-gaming/ramdisk.img" | cpio -it --quiet > /tmp/rd-list.txt || true
+          echo "--- archive entries: $(wc -l < /tmp/rd-list.txt)"
+          echo "--- virtio/block modules in the initrd:"
+          grep -iE 'virtio|block' /tmp/rd-list.txt | head -15 || echo "NO virtio/block module entries"
+          echo "--- modules.dep present:"
+          grep -c 'modules.dep' /tmp/rd-list.txt || true
+          gzip -dc "$GITHUB_WORKSPACE/engineos-9.0-r2-gaming/ramdisk.img" | cpio -idm --quiet init || true
+          echo "--- /init virtio patch present:"
+          grep -n 'Engine01: load the virtio stack' init || echo "PATCH MISSING"
+          echo "--- /init detection loop section:"
+          grep -n 'mdev -s\|Detecting Android-x86\|Scanning' init | head -5
+
       - name: Boot EngineOS through the engine
         run: |
           sudo chmod 666 /dev/kvm || true
