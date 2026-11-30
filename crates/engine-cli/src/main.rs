@@ -194,7 +194,41 @@ fn main() {
 }
 
 /// Run a VM; wait for markers (if any) or timeout; return Ok on success.
+///
+/// Some nested-KVM runner hosts deterministically reject VM-entry for a
+/// given VMCS allocation (KVM_EXIT_FAIL_ENTRY: the stored segment state is
+/// corrupted - see the hypervisor backend's verify loop), but the
+/// corruption is per-VMCS-page random across machines: the same code
+/// boots on some hosts of the fleet and not others. Recreating the whole
+/// machine allocates fresh VMCS pages, so a rejected entry is retried on
+/// a fresh allocation instead of failing the run.
 fn run_machine(
+    cfg: VmConfig,
+    serial_stdout: bool,
+    expects: &[String],
+    timeout: u64,
+    linger: u64,
+) -> Result<(), String> {
+    const ATTEMPTS: u32 = 4;
+    for attempt in 1..=ATTEMPTS {
+        match run_machine_once(cfg.clone(), serial_stdout, expects, timeout, linger) {
+            Ok(()) => return Ok(()),
+            Err(e)
+                if attempt < ATTEMPTS
+                    && (e.contains("KVM_EXIT_FAIL_ENTRY") || e.contains("does not round-trip")) =>
+            {
+                eprintln!(
+                    "engine-cli: VM-entry rejected (attempt {attempt}/{ATTEMPTS}); \
+                     recreating the machine on a fresh VMCS allocation"
+                );
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!("retry loop always returns from its last iteration")
+}
+
+fn run_machine_once(
     cfg: VmConfig,
     serial_stdout: bool,
     expects: &[String],
