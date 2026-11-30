@@ -123,10 +123,10 @@ jobs:
           KERNEL=$(find netboot -name 'linux' -path '*netboot*' | head -1)
           INITRD=$(find netboot -name 'initrd.gz' -path '*netboot*' | head -1)
           dd if=/dev/zero of=data.img bs=1M count=64 status=none
-          ./target/release/engine-cli boot-test \
+          ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel "$KERNEL" --initrd "$INITRD" \
             --disk data.img --disk data.img --mem 512 --vcpus 1 \
-            --cmdline "console=ttyS0" \
+            --cmdline "console=ttyS0 earlyprintk=serial,ttyS0,115200" \
             --expect "Linux version" --timeout 120
 
   release:

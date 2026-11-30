@@ -505,6 +505,8 @@ impl Machine {
         }
         let mut reply = ExitReply::None;
         let mut last_uptime = Instant::now();
+        let mut debug_exits = std::env::var("ENGINE01_DEBUG_EXITS").is_ok();
+        let mut debug_n = 0u32;
         loop {
             if self.shutdown.load(Ordering::SeqCst) {
                 break;
@@ -520,6 +522,13 @@ impl Machine {
                     break;
                 }
             };
+            if debug_exits {
+                eprintln!("engine01: exit vcpu{} = {:?}", vcpu.id(), exit);
+                debug_n += 1;
+                if debug_n >= 200 {
+                    debug_exits = false;
+                }
+            }
             if last_uptime.elapsed() >= std::time::Duration::from_millis(250) {
                 last_uptime = Instant::now();
                 let _ = self.metrics.uptime_ms.fetch_add(250, Ordering::Relaxed);

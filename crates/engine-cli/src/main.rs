@@ -202,6 +202,8 @@ fn run_machine(
     if expects.is_empty() {
         let status = machine.wait(timeout);
         println!("engine-cli: {status:?}");
+        println!("---- console tail ----");
+        println!("{}", machine.console_tail(4000));
         return Ok(());
     }
 
@@ -245,6 +247,8 @@ fn run_machine(
         match machine.status() {
             VmStatus::Failed(e) => return Err(format!("vm failed: {e}")),
             VmStatus::Stopped => {
+                println!("---- console tail ----");
+                println!("{}", machine.console_tail(4000));
                 return Err("vm stopped before all markers appeared".into());
             }
             _ => {}
