@@ -124,6 +124,12 @@ impl Hypervisor for Kvm {
             )
             .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_USER_MEMORY_REGION: {e}")))?;
         }
+        if std::env::var("ENGINE01_DEBUG_EXITS").is_ok() {
+            eprintln!(
+                "engine01: memslot {} = gpa {:#x} size {:#x} host {:#x}",
+                slot, gpa, size, host as usize
+            );
+        }
         Ok(())
     }
 
@@ -557,7 +563,14 @@ impl Vcpu for KvmVcpu {
         // CR0: keep whatever KVM reset the vCPU to and only OR in PE, the
         // way crosvm does it - hard-coding a full CR0 value risks fighting
         // the kernel's own reset state on different hosts.
+        // ENGINE01_BOOT_CR0 overrides for boot diagnostics (hex, e.g. 0x11).
         sregs.cr0 |= X86_CR0_PE;
+        if let Ok(v) = std::env::var("ENGINE01_BOOT_CR0") {
+            if let Ok(v) = u64::from_str_radix(v.trim_start_matches("0x"), 16) {
+                eprintln!("engine01: boot CR0 override {v:#x} (default was {:#x})", sregs.cr0);
+                sregs.cr0 = v;
+            }
+        }
         sregs.cr4 = 0;
         sregs.efer = 0;
         sregs.cr8 = 0;
@@ -600,6 +613,8 @@ impl Vcpu for KvmVcpu {
             )
             .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_REGS: {e}")))?;
         }
+        // Evidence for boot debugging: log the state KVM actually accepted.
+        self.debug_dump("accepted");
         Ok(())
     }
 
@@ -607,6 +622,27 @@ impl Vcpu for KvmVcpu {
     /// state the vCPU died in. Called right after a Shutdown exit, where
     /// the RIP usually lands inside the faulting kernel instruction.
     fn debug_dump(&self) -> Option<u64> {
+        self.debug_dump("post-mortem");
+        let mut regs: KvmRegs = unsafe { std::mem::zeroed() };
+        // SAFETY: KVM_GET_REGS fills the struct.
+        if (unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_GET_REGS,
+                &mut regs as *mut _ as *mut c_void,
+            )
+        })
+        .is_ok()
+        {
+            return Some(regs.rip);
+        }
+        None
+    }
+}
+
+impl KvmVcpu {
+    /// Dump regs + sregs with a context `label` (accepted / post-mortem).
+    fn debug_dump(&self, label: &str) {
         let mut regs: KvmRegs = unsafe { std::mem::zeroed() };
         // SAFETY: KVM_GET_REGS fills the struct.
         if (unsafe {
@@ -618,7 +654,7 @@ impl Vcpu for KvmVcpu {
         })
         .is_err()
         {
-            return None;
+            return;
         }
         let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
         // SAFETY: KVM_GET_SREGS fills the struct.
@@ -631,22 +667,28 @@ impl Vcpu for KvmVcpu {
         })
         .is_err()
         {
-            return None;
+            return;
         }
         eprintln!(
-            "engine01: vcpu{} post-mortem: rip={:#x} rflags={:#x} cs={:#x}(base={:#x} limit={:#x}) ss={:#x} cr0={:#x} cr4={:#x} efer={:#x}",
+            "engine01: vcpu{} {label}: rip={:#x} rflags={:#x} cs=sel{:#x} type{} d{} l{} g{} unusable{} ss=sel{:#x} type{} tr=sel{:#x} type{} cr0={:#x} cr3={:#x} cr4={:#x} efer={:#x}",
             self.id,
             regs.rip,
             regs.rflags,
             sregs.cs.selector,
-            sregs.cs.base,
-            sregs.cs.limit,
+            sregs.cs.type_,
+            sregs.cs.db,
+            sregs.cs.l,
+            sregs.cs.g,
+            sregs.cs.unusable,
             sregs.ss.selector,
+            sregs.ss.type_,
+            sregs.tr.selector,
+            sregs.tr.type_,
             sregs.cr0,
+            sregs.cr3,
             sregs.cr4,
             sregs.efer,
         );
-        Some(regs.rip)
     }
 }
 

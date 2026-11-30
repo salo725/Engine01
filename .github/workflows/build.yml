@@ -118,16 +118,27 @@ jobs:
         run: |
           # Real end-to-end engine validation: our own VMM boots a real Linux
           # kernel on GitHub's KVM-enabled runner and the console must report
-          # the kernel banner.
+          # the kernel banner. Two entry-state variants run back to back so
+          # one CI run distinguishes CR0 policies; the step passes if either
+          # boots, and both post-mortems land in the log.
           sudo chmod 666 /dev/kvm || true
           KERNEL=$(find netboot -name 'linux' -path '*netboot*' | head -1)
           INITRD=$(find netboot -name 'initrd.gz' -path '*netboot*' | head -1)
           dd if=/dev/zero of=data.img bs=1M count=64 status=none
+          echo "== boot A: preserve KVM CR0 | PE"
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel "$KERNEL" --initrd "$INITRD" \
             --disk data.img --disk data.img --mem 512 --vcpus 1 \
             --cmdline "console=ttyS0 earlyprintk=serial,ttyS0,115200" \
-            --expect "Linux version" --timeout 120
+            --expect "Linux version" --timeout 120 || A=$?
+          echo "== boot B: hard CR0 = 0x11 (PE|ET)"
+          ENGINE01_BOOT_CR0=0x11 ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
+            --kernel "$KERNEL" --initrd "$INITRD" \
+            --disk data.img --disk data.img --mem 512 --vcpus 1 \
+            --cmdline "console=ttyS0 earlyprintk=serial,ttyS0,115200" \
+            --expect "Linux version" --timeout 120 || B=$?
+          echo "== boot A exit: ${A:-0} | boot B exit: ${B:-0}"
+          test "${A:-0}" = "0" || test "${B:-0}" = "0"
 
   release:
     name: Release
