@@ -103,7 +103,14 @@ pub fn install(mem: &GuestMemory, vcpu_count: u32) -> Result<()> {
 
     // ---- MADT --------------------------------------------------------------
     let mut m: Vec<u8> = Vec::new();
-    // local APIC entries (one per vCPU)
+    // struct acpi_table_madt header fields come BEFORE any record:
+    // the local APIC MMIO address (the kernel maps the local APIC here -
+    // a wrong value makes every local APIC register read as ordinary RAM,
+    // so APIC version and ID read as 0 and setup_local_APIC() BUGs) and
+    // the PC-AT-compatible flags (we do have the in-kernel PIC).
+    m.extend_from_slice(&0xFEE0_0000u32.to_le_bytes()); // local APIC address
+    m.extend_from_slice(&1u32.to_le_bytes()); // flags: PC-AT-compatible
+                                              // local APIC entries (one per vCPU)
     for i in 0..vcpu_count {
         m.push(0); // type: processor local APIC
         m.push(8); // length
@@ -203,11 +210,34 @@ mod tests {
         let s: u32 = whole.iter().map(|b| *b as u32).sum::<u32>() & 0xFF;
         assert_eq!(s, 0, "RSDT checksum wrong");
         // MADT lists 2 vCPUs
-        let mut madt_hdr = [0u8; 44];
-        mem.read(MADT_ADDR, &mut madt_hdr).unwrap();
-        assert_eq!(&madt_hdr[0..4], b"APIC");
-        // body starts at 36: first entry type 0, len 8
-        assert_eq!(madt_hdr[36], 0);
-        assert_eq!(madt_hdr[37], 8);
+        let mut madt = [0u8; 76];
+        mem.read(MADT_ADDR, &mut madt).unwrap();
+        assert_eq!(&madt[0..4], b"APIC");
+        // body starts at 36 with the MADT sub-header: local APIC address
+        // (must be the real 0xFEE00000 or every local APIC register reads
+        // as RAM and setup_local_APIC() BUGs) and PC-AT-compatible flags
+        assert_eq!(
+            u32::from_le_bytes(madt[36..40].try_into().unwrap()),
+            0xFEE0_0000,
+            "MADT local APIC address"
+        );
+        assert_eq!(
+            u32::from_le_bytes(madt[40..44].try_into().unwrap()),
+            1,
+            "MADT PC-AT-compatible flags"
+        );
+        // then one enabled LAPIC record per vCPU, packed 8-byte entries
+        for i in 0..2u8 {
+            let r = 44 + i as usize * 8;
+            assert_eq!(madt[r], 0, "record type: processor local APIC");
+            assert_eq!(madt[r + 1], 8, "record length");
+            assert_eq!(madt[r + 2], i, "ACPI processor id");
+            assert_eq!(madt[r + 3], i, "APIC id");
+            assert_eq!(
+                u32::from_le_bytes(madt[r + 4..r + 8].try_into().unwrap()),
+                1,
+                "LAPIC flags: enabled"
+            );
+        }
     }
 }
