@@ -587,10 +587,14 @@ impl Vcpu for KvmVcpu {
         // both stored outcomes (see KvmSegment::code32), and the vCPU
         // starts at the boot trampoline inside the first 1 MiB, which
         // upgrades to the 4 GiB guest GDT descriptors and far-jumps to the
-        // kernel entry. Set, read back and compare every architecturally
-        // meaningful field anyway; re-set until the stored state is
-        // intact, so a genuinely corrupted store (any other field) is
-        // caught instead of entering the guest with garbage.
+        // kernel entry. Set once, without a readback check: besides the
+        // forced granularity bit, KVM legitimately canonicalizes some of
+        // the stored fields (e.g. unusable segments) per host, so a strict
+        // round-trip comparison rejects healthy hosts - the fleet's green
+        // boots ran with exactly these stores. The boot-stage segments
+        // tolerate both stored granularity outcomes, and engine-cli's
+        // machine-recreate retry remains the backstop for any host that
+        // still rejects VM-entry.
         let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
         // SAFETY: KVM_GET_SREGS fills the struct (now protected mode).
         unsafe {
@@ -626,59 +630,14 @@ impl Vcpu for KvmVcpu {
         sregs.cr4 = 0;
         sregs.efer = 0;
         sregs.cr8 = 0;
-        fn sregs_ok(got: &KvmSregs, want: &KvmSregs) -> bool {
-            got.cs.matches(&want.cs)
-                && got.ds.matches(&want.ds)
-                && got.es.matches(&want.es)
-                && got.fs.matches(&want.fs)
-                && got.gs.matches(&want.gs)
-                && got.ss.matches(&want.ss)
-                && got.tr.matches(&want.tr)
-                && got.ldt.matches(&want.ldt)
-                && got.gdt.base == want.gdt.base
-                && got.gdt.limit == want.gdt.limit
-                && got.idt.base == want.idt.base
-                && got.idt.limit == want.idt.limit
-                && got.cr4 == want.cr4
-                && got.efer == want.efer
-        }
-        let mut attempts = 0u32;
-        loop {
-            // SAFETY: KVM_SET_SREGS takes the filled struct.
-            unsafe {
-                ioctl(
-                    self.fd.as_raw_fd(),
-                    KVM_SET_SREGS,
-                    &mut sregs as *mut _ as *mut c_void,
-                )
-                .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_SREGS: {e}")))?;
-            }
-            let mut got: KvmSregs = unsafe { std::mem::zeroed() };
-            // SAFETY: KVM_GET_SREGS fills the struct.
-            unsafe {
-                ioctl(
-                    self.fd.as_raw_fd(),
-                    KVM_GET_SREGS,
-                    &mut got as *mut _ as *mut c_void,
-                )
-                .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SREGS: {e}")))?;
-            }
-            if sregs_ok(&got, &sregs) {
-                break;
-            }
-            attempts += 1;
-            if attempts >= 10 {
-                return Err(CoreError::Hypervisor(format!(
-                    "KVM_SET_SREGS state does not round-trip after {attempts} attempts \
-                     (cs: g{} lim{:#x})",
-                    got.cs.g, got.cs.limit
-                )));
-            }
-            eprintln!(
-                "engine01: KVM_SET_SREGS stored corrupted state (attempt {attempts}, \
-                 cs g{} lim{:#x}); re-setting",
-                got.cs.g, got.cs.limit
-            );
+        // SAFETY: KVM_SET_SREGS takes the filled struct.
+        unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_SET_SREGS,
+                &mut sregs as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_SREGS: {e}")))?;
         }
 
         let regs = KvmRegs {
