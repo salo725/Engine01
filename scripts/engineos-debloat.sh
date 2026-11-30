@@ -23,8 +23,12 @@ REMOVE_APPS=(
   PrintRecommendationService PacProcessor WallpaperBackup Bluetooth
   BluetoothMidiService
 )
+# The mounted system.img root IS the /system tree: build.prop, app/,
+# priv-app/ live at the root of the mount.
+test -f "$ROOT/build.prop" || { echo "unexpected system.img layout:"; ls "$ROOT"; exit 1; }
+
 for app in "${REMOVE_APPS[@]}"; do
-  for d in "$ROOT/system/app/$app" "$ROOT/system/priv-app/$app"; do
+  for d in "$ROOT/app/$app" "$ROOT/priv-app/$app"; do
     if [ -d "$d" ]; then
       echo "  removing $(basename "$(dirname "$d")")/$app"
       sudo rm -rf "$d"
@@ -34,7 +38,7 @@ done
 
 # Gaming defaults: insecure adb (bridge + enginehelper need it), no boot
 # animation (faster boot), smooth rendering, 240dpi.
-BP="$ROOT/system/build.prop"
+BP="$ROOT/build.prop"
 sudo cp "$BP" "$BP.bak"
 sudo sed -i 's/^ro.adb.secure=.*/ro.adb.secure=0/' "$BP" || true
 sudo sed -i 's/^ro.debuggable=.*/ro.debuggable=1/' "$BP" || true

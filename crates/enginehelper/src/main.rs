@@ -96,6 +96,7 @@ struct UinputDev {
     fd: i32,
 }
 
+#[cfg(unix)]
 impl UinputDev {
     fn open(name: &str) -> Result<UinputDev, String> {
         let fd = unsafe {
@@ -228,12 +229,14 @@ impl UinputDev {
     }
 }
 
+#[cfg(unix)]
 impl Drop for UinputDev {
     fn drop(&mut self) {
         unsafe { libc::close(self.fd) };
     }
 }
 
+#[cfg(unix)]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let host = args.get(1).cloned().unwrap_or_else(|| "10.0.2.2".into());
@@ -307,4 +310,11 @@ fn main() {
             _ => {}
         }
     }
+}
+
+#[cfg(not(unix))]
+fn main() {
+    // uinput + bionic ioctls exist only on Android/Linux; build this crate
+    // with the Android NDK (or on Linux) for the real binary.
+    eprintln!("enginehelper is Android/Linux-only (uinput); build with the Android NDK");
 }

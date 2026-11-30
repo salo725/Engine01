@@ -13,6 +13,107 @@ use crate::consts::{MEM_4G, PCI_HOLE_START, VRAM_SIZE};
 use crate::error::{CoreError, Result};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Page-aligned, demand-zero host buffer for guest RAM.
+///
+/// KVM requires the userspace address of every memory slot to be
+/// page-aligned (a plain `Vec<u8>` would fail KVM_SET_USER_MEMORY_REGION
+/// with EINVAL). mmap/VirtualAlloc also give demand-zero pages, so untouched
+/// guest RAM costs no host RSS - exactly what a low-footprint engine wants.
+pub struct AlignedBuf {
+    ptr: *mut u8,
+    len: usize,
+}
+
+impl AlignedBuf {
+    /// Allocate `len` bytes (rounded up to page size), zero-initialized.
+    pub fn new(len: usize) -> Result<AlignedBuf> {
+        if len == 0 {
+            return Ok(AlignedBuf {
+                ptr: std::ptr::NonNull::dangling().as_ptr(),
+                len: 0,
+            });
+        }
+        #[cfg(unix)]
+        let ptr = unsafe {
+            let p = libc::mmap(
+                std::ptr::null_mut(),
+                len,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            );
+            if p == libc::MAP_FAILED {
+                return Err(CoreError::Hypervisor(format!(
+                    "guest ram allocation of {len} bytes failed"
+                )));
+            }
+            p as *mut u8
+        };
+        #[cfg(windows)]
+        let ptr = {
+            // page-aligned heap allocation (preview path; mmap equivalent
+            // would be VirtualAlloc - same page alignment, eager commit)
+            let layout = std::alloc::Layout::from_size_align(len, 4096)
+                .map_err(|e| CoreError::Hypervisor(format!("guest ram layout: {e}")))?;
+            // SAFETY: layout has non-zero size; zeroed explicitly below.
+            let p = unsafe { std::alloc::alloc(layout) };
+            if p.is_null() {
+                return Err(CoreError::Hypervisor(format!(
+                    "guest ram allocation of {len} bytes failed"
+                )));
+            }
+            // SAFETY: [p, p+len) is a valid allocation of `len` bytes.
+            unsafe { std::ptr::write_bytes(p, 0, len) };
+            p
+        };
+        Ok(AlignedBuf { ptr, len })
+    }
+
+    /// Buffer length in bytes.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether the buffer is empty.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The buffer as a byte slice.
+    pub fn as_slice(&self) -> &[u8] {
+        if self.len == 0 {
+            &[]
+        } else {
+            // SAFETY: [ptr, ptr+len) is a valid mapping owned by self.
+            unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+        }
+    }
+}
+
+// SAFETY: the mapping is owned exclusively by this handle and shared with KVM
+// under the standard VMM memory model (see the module docs).
+unsafe impl Send for AlignedBuf {}
+unsafe impl Sync for AlignedBuf {}
+
+impl Drop for AlignedBuf {
+    fn drop(&mut self) {
+        if self.len == 0 {
+            return;
+        }
+        #[cfg(unix)]
+        unsafe {
+            libc::munmap(self.ptr as *mut libc::c_void, self.len);
+        }
+        #[cfg(windows)]
+        unsafe {
+            if let Ok(layout) = std::alloc::Layout::from_size_align(self.len, 4096) {
+                std::alloc::dealloc(self.ptr, layout);
+            }
+        }
+    }
+}
+
 /// One entry of the E820 memory map.
 #[derive(Debug, Clone, Copy)]
 pub struct E820Entry {
@@ -30,8 +131,8 @@ pub enum E820Kind {
 
 /// Flat guest memory: low RAM (0..PCI hole) + high RAM (4G..).
 pub struct GuestMemory {
-    low: Vec<u8>,
-    high: Vec<u8>,
+    low: AlignedBuf,
+    high: AlignedBuf,
     low_len: u64,
     high_base: u64,
     /// Physical address of the VBE linear framebuffer.
@@ -46,8 +147,8 @@ impl GuestMemory {
             .ok_or_else(|| CoreError::ImageFormat("memory size overflow".into()))?;
         let low_len = total.min(PCI_HOLE_START);
         let high_len = total - low_len;
-        let low = vec![0u8; low_len as usize];
-        let high = vec![0u8; high_len as usize];
+        let low = AlignedBuf::new(low_len as usize)?;
+        let high = AlignedBuf::new(high_len as usize)?;
         Ok(GuestMemory {
             low,
             high,
@@ -112,7 +213,7 @@ impl GuestMemory {
                 kind: E820Kind::Usable,
             });
         }
-        if !self.high.is_empty() {
+        if !self.high_buf().is_empty() {
             entries.push(E820Entry {
                 addr: MEM_4G,
                 size: self.high.len() as u64,
@@ -128,19 +229,21 @@ impl GuestMemory {
             return Some(&[]);
         }
         let end = gpa.checked_add(len as u64)?;
+        let low = self.low.as_slice();
+        let high = self.high.as_slice();
         if gpa < self.low_len {
             let start = gpa as usize;
             let stop = end.min(self.low_len) as usize;
             if end <= self.low_len {
-                Some(&self.low[start..stop])
+                low.get(start..stop)
             } else {
                 None // crosses the PCI hole
             }
         } else if gpa >= self.high_base {
             let off = (gpa - self.high_base) as usize;
             let stop = off.checked_add(len)?;
-            if end - self.high_base <= self.high.len() as u64 {
-                Some(&self.high[off..stop])
+            if end - self.high_base <= high.len() as u64 {
+                high.get(off..stop)
             } else {
                 None
             }
@@ -204,14 +307,14 @@ impl GuestMemory {
         Ok(())
     }
 
-    /// Copy a raw slice (used by KVM_SET_USER_MEMORY_REGION setup).
+    /// The low buffer (KVM memory slot 0).
     pub fn low_buf(&self) -> &[u8] {
-        &self.low
+        self.low.as_slice()
     }
 
     /// High buffer (RAM above 4 GiB).
     pub fn high_buf(&self) -> &[u8] {
-        &self.high
+        self.high.as_slice()
     }
 
     /// Host slice covering the framebuffer for the renderer (read-only view).
@@ -221,12 +324,13 @@ impl GuestMemory {
         // SAFETY: the backing Vec is alive as long as self, never reallocated
         // (guest memory is pre-allocated at construction), and only shared
         // with KVM and device threads via the same coherence model.
-        let base = self.low.as_ptr();
+        let low = self.low.as_slice();
+        let base = low.as_ptr();
         let off = gpa as usize;
-        if off + len <= self.low.len() {
+        if off + len <= low.len() {
             unsafe { std::slice::from_raw_parts(base.add(off), len) }
         } else {
-            &self.low[0..0]
+            &low[0..0]
         }
     }
 

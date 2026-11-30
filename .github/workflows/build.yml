@@ -72,7 +72,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: dtolnay/rust-toolchain@stable
       - name: Build (release, WHPX preview backend)
-        run: cargo build --release --workspace --features engine-core/whpx
+        run: cargo build --release --workspace --exclude enginehelper --features engine-core/whpx
       - name: Package
         shell: bash
         run: |
