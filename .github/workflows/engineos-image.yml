@@ -124,14 +124,18 @@ jobs:
           sudo chmod 666 /dev/kvm || true
           set -o pipefail
           # End-to-end: the engine boots the real debloated Android image.
-          # Markers: the kernel banner, then the userspace handoff ("Run
-          # /init as init process" is printed when the kernel execs /init
-          # from the android-x86 ramdisk).
+          # earlyprintk: the android-x86 kernel registers no 8250 console
+          # without a PNP0501 ACPI device, so early printk on the UART is
+          # the only guaranteed kernel output. Markers: the kernel banner,
+          # then the userspace handoff ("Run /init as init process" is
+          # printed when the kernel execs /init from the android-x86
+          # ramdisk).
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
             --disk engineos-9.0-r2-gaming/disk.img --disk data.img \
             --mem 2048 --vcpus 2 \
+            --cmdline "earlyprintk=serial,ttyS0,115200" \
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --timeout 420 2>&1 | tee boot-output.txt

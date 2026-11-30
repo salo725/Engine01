@@ -305,8 +305,14 @@ fn zp_put_u32(zp: &mut [u8; 4096], off: u64, v: u32) {
 
 /// The default EngineOS kernel command line (Android-x86 layout).
 pub fn android_cmdline(src_dir: &str, data_dev: &str, serial: bool, quiet: bool) -> String {
+    // android-x86 boots through its initrd: root=/dev/ram0 makes the
+    // kernel run the ramdisk's /init, which scans block devices for
+    // SRC=<dir> and mounts the system it finds there (the same contract
+    // as the ISO's GRUB entry). Pointing root at the bundle disk (vda)
+    // makes the kernel mount the file-holding ext4 as a rootfs, find no
+    // /init, panic and reboot via the i8042 reset pulse.
     let mut s = format!(
-        "root=/dev/vda rw androidboot.hardware=android_x86_64 SRC={src_dir} data={data_dev} \
+        "root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC={src_dir} data={data_dev} \
          androidboot.selinux=permissive androidboot.hypervisor.gralloc=default"
     );
     if serial {

@@ -54,7 +54,7 @@ cat > "$OUT/image.json" <<EOF
   "version": "$VERSION",
   "android": "9 (android-x86 9.0-r2)",
   "base": "android-x86 9.0-r2 (free, Apache-2.0)",
-  "kernel_cmdline": "root=/dev/vda rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb console=ttyS0 androidboot.selinux=permissive",
+  "kernel_cmdline": "root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb console=ttyS0 androidboot.selinux=permissive",
   "files": {
     "disk": "disk.img",
     "kernel": "kernel",
