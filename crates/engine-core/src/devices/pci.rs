@@ -101,6 +101,45 @@ struct Slot {
     command: u16,
 }
 
+/// The PCI host bridge at device 0. Real hardware always exposes a host
+/// bridge here, and the kernel's CONF1 sanity check reads device 0's vendor
+/// ID to decide whether config-space access works at all: an all-ones read
+/// (absent device) makes it give up ("PCI: Fatal: No config space access
+/// function found"), killing the whole bus - and with it every virtio
+/// function - before a single device can probe.
+struct HostBridge;
+
+impl PioDevice for HostBridge {
+    fn pio_read(&mut self, _port: u16, _size: u8) -> u32 {
+        0
+    }
+    fn pio_write(&mut self, _port: u16, _size: u8, _value: u32) {}
+}
+
+impl PciFunction for HostBridge {
+    fn vendor_id(&self) -> u16 {
+        0x8086 // Intel
+    }
+    fn device_id(&self) -> u16 {
+        0x1237 // i440FX-style host bridge
+    }
+    fn class_code(&self) -> u8 {
+        0x06 // bridge
+    }
+    fn subclass_code(&self) -> u8 {
+        0x00 // host bridge
+    }
+    fn bars(&self) -> [PciBar; 6] {
+        [PciBar::none(); 6]
+    }
+    fn irq_line(&self) -> u32 {
+        0
+    }
+    fn irq_pin(&self) -> u8 {
+        0
+    }
+}
+
 /// The PCI root bus. Implements [`PioDevice`] for config cycles
 /// (0xCF8/0xCFC) and BAR I/O forwarding; register it as the catch-all on
 /// the [`crate::devices::PioBus`].
@@ -111,18 +150,19 @@ pub struct PciBus {
 }
 
 impl PciBus {
-    /// An empty bus.
+    /// A bus with the host bridge occupying device 0 (as on real hardware).
     pub fn new() -> PciBus {
-        PciBus {
+        let mut bus = PciBus {
             slots: Vec::new(),
             conf_addr: 0,
             next_io_base: 0xC000,
-        }
+        };
+        let host = bus.slot_from_function(Arc::new(Mutex::new(HostBridge)));
+        bus.slots.push(host);
+        bus
     }
 
-    /// Register a function; returns its (bus 0) device number.
-    pub fn register(&mut self, dev: Arc<Mutex<dyn PciFunction>>) -> u8 {
-        let slot = self.slots.len() as u8 + 1; // device 0 = host bridge
+    fn slot_from_function(&mut self, dev: Arc<Mutex<dyn PciFunction>>) -> Slot {
         let (
             vendor,
             device,
@@ -170,7 +210,9 @@ impl PciBus {
         let mut config = [0u8; 256];
         config[0x00..0x02].copy_from_slice(&vendor.to_le_bytes());
         config[0x02..0x04].copy_from_slice(&device.to_le_bytes());
-        config[0x03] = 0x00; // status: no capabilities
+        // status (0x06..0x08): no capabilities list
+        // command (0x04..0x06): I/O + memory decode off until the driver
+        // enables it; the shadow in each Slot tracks writes
         config[0x08] = rev;
         config[0x09] = prog;
         config[0x0A] = sub;
@@ -193,13 +235,21 @@ impl PciBus {
         config[0x34] = 0x00; // no capabilities list
         config[0x3E..0x40].copy_from_slice(&[0, 0]);
 
-        self.slots.push(Slot {
+        Slot {
             dev,
             config,
             sizing: [false; 6],
             bars,
             command: 0,
-        });
+        }
+    }
+
+    /// Register a function; returns its (bus 0) device number.
+    /// Device 0 is the host bridge; registered functions start at 1.
+    pub fn register(&mut self, dev: Arc<Mutex<dyn PciFunction>>) -> u8 {
+        let slot = self.slots.len() as u8;
+        let s = self.slot_from_function(dev);
+        self.slots.push(s);
         slot
     }
 
@@ -219,10 +269,10 @@ impl PciBus {
         }
         let dev = ((self.conf_addr >> 11) & 0x1F) as usize;
         let func = ((self.conf_addr >> 8) & 0x07) as usize;
-        if func != 0 || dev == 0 {
-            return None; // host bridge / multifunction: absent
+        if func != 0 {
+            return None; // multifunction: absent
         }
-        Some(dev.wrapping_sub(1)).filter(|d| *d < self.slots.len())
+        Some(dev).filter(|d| *d < self.slots.len())
     }
 
     fn config_read(&mut self, offset: u8, size: u8) -> u32 {
@@ -440,7 +490,7 @@ mod tests {
             0x1AF4
         }
         fn device_id(&self) -> u16 {
-            0x1000
+            0x1001 // virtio-blk legacy: high byte must survive config-space reads
         }
         fn class_code(&self) -> u8 {
             0x02
@@ -464,17 +514,44 @@ mod tests {
     fn register_and_sizing() {
         let mut bus = PciBus::new();
         bus.register(Arc::new(Mutex::new(FakeFunc { base: 0, reg: 0x77 })));
-        assert_eq!(bus.len(), 1);
+        // device 0 is the host bridge, device 1 the registered function
+        assert_eq!(bus.len(), 2);
 
         // address device 1, offset 0
         let addr = 0x8000_0000u32 | (1 << 11);
         bus.pio_write(PCI_CONF_ADDR, 4, addr);
+        // dword read: vendor + device id, high device byte intact
+        assert_eq!(bus.pio_read(PCI_CONF_DATA, 4), 0x1001_1AF4);
         assert_eq!(bus.pio_read(PCI_CONF_DATA, 2), 0x1AF4);
+        // the kernel reads sub-ports: a word at `where & 3` == 2 reads
+        // 0xCFC + 2 and must return the device id, not the vendor again
+        bus.pio_write(PCI_CONF_ADDR, 4, addr);
+        assert_eq!(bus.pio_read(PCI_CONF_DATA + 2, 2), 0x1001);
 
         // BAR0 sizing: write all ones, read back !(size-1)
         bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x10);
         bus.pio_write(PCI_CONF_DATA, 4, 0xFFFF_FFFF);
         assert_eq!(bus.pio_read(PCI_CONF_DATA, 4), !(64u32 - 1) & !3);
+    }
+
+    #[test]
+    fn host_bridge_answers_at_device_zero() {
+        // The kernel's CONF1 sanity check reads device 0's vendor ID; an
+        // absent device (all ones) makes it declare "No config space
+        // access function found" and give up on PCI entirely.
+        let mut bus = PciBus::new();
+        bus.pio_write(PCI_CONF_ADDR, 4, 0x8000_0000);
+        let v = bus.pio_read(PCI_CONF_DATA, 4);
+        assert_ne!(v, 0xFFFF_FFFF, "device 0 must not read as absent");
+        assert_eq!(v & 0xFFFF, 0x8086, "host bridge vendor");
+        assert_eq!(v >> 16, 0x1237, "host bridge device id");
+        // dword at 0x08: rev(0x08) | prog(0x09) | subclass(0x0A) | class(0x0B)
+        bus.pio_write(PCI_CONF_ADDR, 4, 0x8000_0000 | 0x08);
+        assert_eq!(
+            bus.pio_read(PCI_CONF_DATA, 4) >> 16,
+            0x0600,
+            "bridge / host bridge"
+        );
     }
 
     #[test]

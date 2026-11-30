@@ -38,33 +38,6 @@ sudo umount "$MNT"
 cp "$ISO/kernel" "$OUT/kernel"
 cp "$ISO/initrd.img" "$OUT/ramdisk.img"
 
-# --- Engine01: virtio storage enablement in the boot initrd -------------
-# The android-x86 9.0-r2 boot initramfs never loads virtio modules: on
-# its real-hardware targets (and QEMU's default IDE/AHCI disks) the
-# storage drivers are built into the kernel, so the /init device-detection
-# loop always had block nodes to scan. Engine01 exposes disks through
-# virtio only, so /init would scan an empty /dev forever. Patch /init to
-# modprobe the virtio stack (with an insmod-by-find fallback for missing
-# modules.dep) right after the first `mdev -s`, before detection starts.
-# Delivery: a small cpio overlay APPENDED to the initrd (the kernel
-# unpacks concatenated archives - the same pattern dracut uses for early
-# microcode), so the original archive with its device nodes stays intact.
-RD="$OUT/ramdisk.img"
-if gzip -t "$RD" 2>/dev/null; then
-  mkdir -p "$WORK/rdpatch"
-  ( cd "$WORK/rdpatch" && gzip -dc "$RD" | cpio -idm --quiet init ) || true
-  if [ -f "$WORK/rdpatch/init" ] && grep -q 'mdev -s' "$WORK/rdpatch/init"; then
-    sed -i '/mdev -s/a # Engine01: load the virtio stack so device detection sees the disks\nfor _m in virtio virtio_pci virtio_blk virtio_scsi; do modprobe -q "$_m" 2>/dev/null; done\nfor _k in $(find /lib/modules -name "virtio*.ko*" 2>/dev/null | sort); do insmod "$_k" 2>/dev/null; done' "$WORK/rdpatch/init"
-    if grep -q 'Engine01: load the virtio stack' "$WORK/rdpatch/init"; then
-      ( cd "$WORK/rdpatch" && echo init | cpio -o -H newc --quiet | gzip -9 ) > "$WORK/rd-overlay.cpio.gz"
-      cat "$RD" "$WORK/rd-overlay.cpio.gz" > "$RD.new" && mv "$RD.new" "$RD"
-      echo "== initrd patched for virtio storage (cpio overlay) =="
-    fi
-  else
-    echo "!! initrd /init not patchable (no 'mdev -s' anchor); storage may not be detected" >&2
-  fi
-fi
-
 # data template: small empty ext4
 dd if=/dev/zero of="$OUT/data-template.img" bs=1M count=256 status=none
 mkfs.ext4 -q -F -L EngineData "$OUT/data-template.img"
