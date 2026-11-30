@@ -60,7 +60,13 @@ jobs:
           ls -la work/system_unpacked
 
       - name: Debloat for gaming
+        env:
+          # mktemp honors TMPDIR; /tmp on the runners is a small tmpfs and
+          # the debloat unpacks a 1.9 GiB system image - keep temp work in
+          # the workspace, which has >100 GiB free.
+          TMPDIR: ${{ github.workspace }}/work/tmp
         run: |
+          mkdir -p "$TMPDIR"
           bash scripts/engineos-debloat.sh work/system_unpacked/system.img
 
       - name: Build the EngineOS bundle
