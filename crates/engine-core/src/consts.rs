@@ -36,6 +36,21 @@ pub const KERNEL_LOAD_ADDR: u64 = 0x100_000;
 /// Address of the minimal GDT we install for kernel entry.
 pub const BOOT_GDT_ADDR: u64 = 0x500;
 
+/// 32-bit boot protocol segment selectors (Documentation/x86/boot.rst).
+/// The GDT planted at `BOOT_GDT_ADDR` leads with two null entries so that
+/// `__BOOT_CS` lands at selector 0x10 and `__BOOT_DS` at 0x18; the vCPU
+/// segment registers and the in-guest GDT must agree on this layout or the
+/// kernel's very first segment reload takes #GP into an empty IDT.
+pub const BOOT_CS_SELECTOR: u16 = 0x10;
+pub const BOOT_DS_SELECTOR: u16 = 0x18;
+/// Selector of the minimal TSS entry planted right after `__BOOT_DS`.
+pub const BOOT_TSS_SELECTOR: u16 = 0x20;
+
+/// Host physical address where KVM keeps its shadow TSS. Must not be
+/// covered by any guest memory slot; the PCI hole below 4 GiB never is
+/// (same choice as QEMU and Firecracker).
+pub const KVM_SHADOW_TSS_ADDR: u64 = 0xFFFBD000;
+
 /// Region of the 1 MiB low area where ACPI tables are planted.
 pub const ACPI_TABLES_ADDR: u64 = 0xF_0000;
 /// RSDP signature - "RSD PTR ".

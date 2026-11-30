@@ -61,6 +61,9 @@ pub const KVM_GET_SUPPORTED_CPUID: c_ulong = iowr::<KvmCpuid2Header>(KVMIO, 0x05
 pub const KVM_CREATE_VCPU: c_ulong = io(KVMIO, 0x41);
 pub const KVM_SET_USER_MEMORY_REGION: c_ulong = iow::<KvmUserspaceMemoryRegion>(KVMIO, 0x46);
 pub const KVM_CREATE_IRQCHIP: c_ulong = io(KVMIO, 0x60);
+
+/// KVM_SET_TSS_ADDR - place the shadow task-state segment outside RAM.
+pub const KVM_SET_TSS_ADDR: c_ulong = io(KVMIO, 0x62);
 pub const KVM_IRQ_LINE: c_ulong = iow::<KvmIrqLevel>(KVMIO, 0x61);
 pub const KVM_CREATE_PIT2: c_ulong = iow::<KvmPitConfig>(KVMIO, 0x77);
 pub const KVM_RUN: c_ulong = io(KVMIO, 0x80);
@@ -180,12 +183,17 @@ pub struct KvmSegment {
 }
 
 impl KvmSegment {
-    /// Flat 32-bit code segment.
+    /// Flat 32-bit code segment on the `__BOOT_CS` selector.
+    ///
+    /// The selector MUST match the GDT layout planted in guest memory by
+    /// `arch::boot::setup` (selector 0x10): the kernel never reloads CS
+    /// before its own `lgdt`, so a stale selector points it at a null
+    /// descriptor and the first exception triple-faults.
     pub fn code32() -> KvmSegment {
         KvmSegment {
             base: 0,
             limit: 0xFFFFF,
-            selector: 0x08,
+            selector: crate::consts::BOOT_CS_SELECTOR,
             type_: 11, // exec/read/accessed
             present: 1,
             dpl: 0,
@@ -199,12 +207,12 @@ impl KvmSegment {
         }
     }
 
-    /// Flat 32-bit data segment.
+    /// Flat 32-bit data segment on the `__BOOT_DS` selector (0x18).
     pub fn data32() -> KvmSegment {
         KvmSegment {
             base: 0,
             limit: 0xFFFFF,
-            selector: 0x10,
+            selector: crate::consts::BOOT_DS_SELECTOR,
             type_: 3, // read/write/accessed
             present: 1,
             dpl: 0,
@@ -218,12 +226,13 @@ impl KvmSegment {
         }
     }
 
-    /// Minimal usable TSS descriptor.
+    /// Minimal usable TSS descriptor on the selector right after
+    /// `__BOOT_DS` (0x20), matching the GDT planted in guest memory.
     pub fn tss() -> KvmSegment {
         KvmSegment {
             base: 0,
             limit: 0x67,
-            selector: 0x18,
+            selector: crate::consts::BOOT_TSS_SELECTOR,
             type_: 11, // busy 32-bit TSS
             present: 1,
             dpl: 0,
@@ -368,5 +377,35 @@ pub fn ioctl0(fd: c_int, req: c_ulong) -> std::io::Result<c_int> {
         Err(std::io::Error::last_os_error())
     } else {
         Ok(r)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The vCPU segment selectors must match the GDT layout planted in
+    /// guest memory by `arch::boot::setup` (two leading nulls, code at
+    /// 0x10, data at 0x18, TSS at 0x20). A mismatch reloads segment
+    /// registers from the wrong descriptors - the class of bug that
+    /// triple-faults the kernel at entry.
+    #[test]
+    fn boot_segment_selectors_match_protocol_gdt() {
+        assert_eq!(
+            KvmSegment::code32().selector,
+            crate::consts::BOOT_CS_SELECTOR
+        );
+        assert_eq!(
+            KvmSegment::data32().selector,
+            crate::consts::BOOT_DS_SELECTOR
+        );
+        assert_eq!(KvmSegment::tss().selector, crate::consts::BOOT_TSS_SELECTOR);
+        // the protocol layout itself
+        assert_eq!(crate::consts::BOOT_CS_SELECTOR, 0x10);
+        assert_eq!(crate::consts::BOOT_DS_SELECTOR, 0x18);
+        assert_eq!(crate::consts::BOOT_TSS_SELECTOR, 0x20);
+        // the GDT planted at BOOT_GDT_ADDR must lead with two nulls so the
+        // selectors above resolve to the descriptors below
+        assert_eq!(crate::consts::BOOT_GDT_ADDR, 0x500);
     }
 }

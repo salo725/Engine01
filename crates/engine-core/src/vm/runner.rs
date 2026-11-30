@@ -331,6 +331,9 @@ impl Machine {
         {
             let mut h = self.hypervisor.lock().unwrap();
             h.create_irqchip()?;
+            // KVM needs the shadow TSS placed outside all memory slots
+            // before the first KVM_RUN (the PCI hole always qualifies).
+            h.set_tss_addr(crate::consts::KVM_SHADOW_TSS_ADDR)?;
             for id in 0..self.cfg.vcpu_count {
                 let mut vcpu = h.create_vcpu(id)?;
                 vcpu.set_boot_state(
@@ -571,6 +574,21 @@ impl Machine {
                 }
                 VcpuExit::Interrupted | VcpuExit::IrqWindow => ExitReply::None,
                 VcpuExit::Shutdown | VcpuExit::SystemEvent(_) => {
+                    // Post-mortem evidence for boot debugging: register dump
+                    // plus the instruction bytes at the faulting RIP.
+                    if let Some(rip) = vcpu.debug_dump() {
+                        let mut code = [0u8; 16];
+                        if self.mem.read(rip, &mut code).is_ok() {
+                            eprintln!(
+                                "engine01: vcpu{} guest code @ rip: {}",
+                                vcpu.id(),
+                                code.iter()
+                                    .map(|b| format!("{b:02x}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            );
+                        }
+                    }
                     self.shutdown.store(true, Ordering::SeqCst);
                     break;
                 }

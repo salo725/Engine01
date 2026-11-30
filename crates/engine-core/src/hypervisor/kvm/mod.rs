@@ -14,6 +14,9 @@ use std::os::unix::io::{AsRawFd, FromRawFd};
 
 use sys::*;
 
+/// CR0.PE - enable protected mode for the 32-bit kernel entry.
+const X86_CR0_PE: u64 = 0x1;
+
 /// A KVM-backed virtual machine (system fd + VM fd).
 pub struct Kvm {
     dev: File,
@@ -139,6 +142,24 @@ impl Hypervisor for Kvm {
                 &mut pit as *mut _ as *mut c_void,
             )
             .map_err(|e| CoreError::Hypervisor(format!("KVM_CREATE_PIT2: {e}")))?;
+        }
+        Ok(())
+    }
+
+    /// KVM needs to know where it may keep its shadow task state before the
+    /// first vCPU run; it must point outside every guest memory slot (the
+    /// PCI hole always qualifies). Firecracker/QEMU use the same address.
+    fn set_tss_addr(&mut self, addr: u64) -> Result<()> {
+        // KVM_SET_TSS_ADDR is an _IO ioctl that takes the address as its
+        // raw unsigned-long argument, not a pointer to a struct.
+        // SAFETY: the argument is the plain TSS guest-physical address.
+        unsafe {
+            ioctl(
+                self.vm.as_raw_fd(),
+                KVM_SET_TSS_ADDR,
+                addr as usize as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_TSS_ADDR: {e}")))?;
         }
         Ok(())
     }
@@ -533,7 +554,10 @@ impl Vcpu for KvmVcpu {
             limit: 0,
             padding: [0; 3],
         };
-        sregs.cr0 = 0x11; // PE | ET; paging off for kernel entry
+        // CR0: keep whatever KVM reset the vCPU to and only OR in PE, the
+        // way crosvm does it - hard-coding a full CR0 value risks fighting
+        // the kernel's own reset state on different hosts.
+        sregs.cr0 |= X86_CR0_PE;
         sregs.cr4 = 0;
         sregs.efer = 0;
         sregs.cr8 = 0;
@@ -577,6 +601,52 @@ impl Vcpu for KvmVcpu {
             .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_REGS: {e}")))?;
         }
         Ok(())
+    }
+
+    /// Post-mortem dump: pull regs + sregs back from KVM and print the
+    /// state the vCPU died in. Called right after a Shutdown exit, where
+    /// the RIP usually lands inside the faulting kernel instruction.
+    fn debug_dump(&self) -> Option<u64> {
+        let mut regs: KvmRegs = unsafe { std::mem::zeroed() };
+        // SAFETY: KVM_GET_REGS fills the struct.
+        if (unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_GET_REGS,
+                &mut regs as *mut _ as *mut c_void,
+            )
+        })
+        .is_err()
+        {
+            return None;
+        }
+        let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
+        // SAFETY: KVM_GET_SREGS fills the struct.
+        if (unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_GET_SREGS,
+                &mut sregs as *mut _ as *mut c_void,
+            )
+        })
+        .is_err()
+        {
+            return None;
+        }
+        eprintln!(
+            "engine01: vcpu{} post-mortem: rip={:#x} rflags={:#x} cs={:#x}(base={:#x} limit={:#x}) ss={:#x} cr0={:#x} cr4={:#x} efer={:#x}",
+            self.id,
+            regs.rip,
+            regs.rflags,
+            sregs.cs.selector,
+            sregs.cs.base,
+            sregs.cs.limit,
+            sregs.ss.selector,
+            sregs.cr0,
+            sregs.cr4,
+            sregs.efer,
+        );
+        Some(regs.rip)
     }
 }
 

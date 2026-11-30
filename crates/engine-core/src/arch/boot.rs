@@ -3,8 +3,9 @@
 //! Implements the 32-bit protected-mode boot path documented in
 //! Documentation/x86/boot.rst: build `struct boot_params` (the zero page)
 //! at 0x1000, copy the kernel payload to 0x100000, place the initrd and
-//! command line, plant a 4-entry GDT at 0x500 and return the register state
-//! the vCPU needs before its first KVM_RUN.
+//! command line, plant the protocol GDT at 0x500 (two leading nulls so
+//! __BOOT_CS lands at selector 0x10 and __BOOT_DS at 0x18) and return the
+//! register state the vCPU needs before its first KVM_RUN.
 
 use crate::consts::*;
 use crate::error::{CoreError, Result};
@@ -379,5 +380,24 @@ mod tests {
         let a = u32::from_le_bytes(zp[0x218..0x21C].try_into().unwrap());
         let l = u32::from_le_bytes(zp[0x21C..0x220].try_into().unwrap());
         assert_eq!(a as u64 + l as u64, mem.vram_gpa());
+
+        // GDT planted at the protocol selectors: two leading nulls, code
+        // at 0x10 (__BOOT_CS), data at 0x18 (__BOOT_DS), TSS at 0x20 - the
+        // same selectors the vCPU segment registers are loaded with (see
+        // the hypervisor backends); a mismatch triple-faults the kernel.
+        let gdt_sel = |sel: u16| mem.read_obj::<u64>(BOOT_GDT_ADDR + sel as u64).unwrap();
+        assert_eq!(gdt_sel(0x00), 0, "entry 0 must be null");
+        assert_eq!(gdt_sel(0x08), 0, "entry 1 must be null");
+        let code = gdt_sel(BOOT_CS_SELECTOR);
+        let data = gdt_sel(BOOT_DS_SELECTOR);
+        let tss = gdt_sel(BOOT_TSS_SELECTOR);
+        // access byte (bits 40..48): present, DPL 0, code/data
+        assert_eq!((code >> 40) as u8, 0x9A, "code descriptor access byte");
+        assert_eq!((data >> 40) as u8, 0x93, "data descriptor access byte");
+        // busy 32-bit TSS (system segment)
+        assert_eq!((tss >> 40) as u8, 0x8B, "TSS descriptor access byte");
+        // granularity + 32-bit on the code and data descriptors
+        assert_eq!((code >> 52) as u8, 0xC);
+        assert_eq!((data >> 52) as u8, 0xC);
     }
 }

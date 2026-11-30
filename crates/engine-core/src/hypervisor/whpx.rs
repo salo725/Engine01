@@ -54,6 +54,14 @@ const WHV_X64_REGISTER_CR8: u32 = 0x0000_000E;
 const WHV_X64_REGISTER_EFER: u32 = 0x0000_000F;
 const WHV_X64_REGISTER_IDTR: u32 = 0x0000_0010;
 
+/// Segment attribute word (descriptor bytes 5..6): present, DPL 0.
+/// Code: S=1, exec/read/accessed, 32-bit, granularity.
+const SEG_ATTR_CODE32: u32 = 0xC09B;
+/// Data: S=1, read/write/accessed, 32-bit, granularity.
+const SEG_ATTR_DATA32: u32 = 0xC093;
+/// System segment: busy 32-bit TSS.
+const SEG_ATTR_TSS32: u32 = 0x408B;
+
 /// IO port access exit payload.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -352,9 +360,13 @@ impl Vcpu for WhpxVcpu {
     }
 
     fn set_boot_state(&mut self, rip: u64, rsi: u64, gdt_base: u64, gdt_len: u16) -> Result<()> {
-        let cs = seg(0x08);
-        let ds = seg(0x10);
-        let tr = seg(0x18);
+        // Segment selectors must match the GDT layout planted in guest
+        // memory by `arch::boot::setup` (code at 0x10, data at 0x18, TSS at
+        // 0x20), and data segments must carry data attributes - a code
+        // attribute on SS is an invalid register value in WHPX.
+        let cs = seg(crate::consts::BOOT_CS_SELECTOR, SEG_ATTR_CODE32);
+        let ds = seg(crate::consts::BOOT_DS_SELECTOR, SEG_ATTR_DATA32);
+        let tr = seg(crate::consts::BOOT_TSS_SELECTOR, SEG_ATTR_TSS32);
         let mut gdtr = WhvRegisterValue {
             value128: [gdt_base, gdt_len as u64],
         };
@@ -420,13 +432,12 @@ impl Vcpu for WhpxVcpu {
     }
 }
 
-fn seg(selector: u16) -> WhvRegisterValue {
+fn seg(selector: u16, attributes: u32) -> WhvRegisterValue {
     let s = WhvSegment {
         base: 0,
         selector,
         limit: 0xFFFFF,
-        // present, S=1, code/data, 32-bit, granularity
-        attributes: 0xC09B,
+        attributes,
     };
     WhvRegisterValue {
         value128: [

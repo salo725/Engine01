@@ -70,6 +70,13 @@ pub trait Hypervisor: Send {
     /// emulates the PIC in userspace).
     fn create_irqchip(&mut self) -> Result<()>;
 
+    /// Tell the backend where it may keep its shadow task state (KVM:
+    /// `KVM_SET_TSS_ADDR`). Must be called before the first vCPU run and
+    /// must point outside all guest memory slots. Default: not needed.
+    fn set_tss_addr(&mut self, _addr: u64) -> Result<()> {
+        Ok(())
+    }
+
     /// Create the in-kernel PIT (no-op for userspace backends).
     fn create_pit(&mut self) -> Result<()>;
 
@@ -96,4 +103,11 @@ pub trait Vcpu: Send {
 
     /// CPU index.
     fn id(&self) -> u32;
+
+    /// Post-mortem register dump after a fatal exit. Returns the RIP so the
+    /// caller can also fetch the faulting instruction bytes. Default: no
+    /// backend-specific state available.
+    fn debug_dump(&self) -> Option<u64> {
+        None
+    }
 }

@@ -71,3 +71,58 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: work/out/engineos-9.0-r2-gaming.tar.gz
+
+  boot:
+    name: Android boot test (EngineOS through Engine01)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check KVM
+        run: |
+          ls -la /dev/kvm
+          # GitHub runners ship /dev/kvm as 0660 root:kvm; grant access so
+          # the engine can use it (desktop users: join the kvm group).
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Build engine-cli
+        run: cargo build --release -p engine-cli --features engine-core/kvm
+
+      - name: Download the EngineOS bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: engineos-9.0-r2-gaming
+
+      - name: Unpack and verify the bundle
+        run: |
+          tar -xzf engineos-9.0-r2-gaming.tar.gz
+          (cd engineos-9.0-r2-gaming && sha256sum -c SHA256SUMS)
+          cp engineos-9.0-r2-gaming/data-template.img data.img
+          ls -la engineos-9.0-r2-gaming
+
+      - name: Boot EngineOS through the engine
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          set -o pipefail
+          # End-to-end: the engine boots the real debloated Android image.
+          # Markers: the kernel banner, then the userspace handoff ("Run
+          # /init as init process" is printed when the kernel execs /init
+          # from the android-x86 ramdisk).
+          ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
+            --kernel engineos-9.0-r2-gaming/kernel \
+            --initrd engineos-9.0-r2-gaming/ramdisk.img \
+            --disk engineos-9.0-r2-gaming/disk.img --disk data.img \
+            --mem 2048 --vcpus 2 \
+            --expect "Linux version" \
+            --expect "Run /init as init process" \
+            --timeout 420 2>&1 | tee boot-output.txt
+
+      - name: Upload boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineos-boot-evidence
+          path: boot-output.txt
