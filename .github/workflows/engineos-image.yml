@@ -142,17 +142,12 @@ jobs:
           # ramdisk). --linger keeps the VM running 150 s past the markers
           # so the console tail shows how far Android userspace boots
           # (device scan for SRC=, switch_root, init).
-          # pci=conf1: force the CONF1 config-space mechanism - the probe
-          # bails at request_region(0xCF8, 8) although the /proc/ioports
-          # dump shows no holder at init time; forcing the mechanism
-          # (and its NO_CHECKS mode) shows whether the mechanism itself
-          # works, which would bring up PCI enumeration and virtio.
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
             --disk engineos-9.0-r2-gaming/disk.img --disk data.img \
             --mem 2048 --vcpus 2 \
-            --cmdline "earlyprintk=serial,ttyS0,115200 pci=conf1" \
+            --cmdline "earlyprintk=serial,ttyS0,115200" \
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --linger 150 \

@@ -431,7 +431,20 @@ impl Default for PciBus {
 impl PioDevice for PciBus {
     fn pio_read(&mut self, port: u16, size: u8) -> u32 {
         if (PCI_CONF_ADDR..PCI_CONF_ADDR + 4).contains(&port) {
-            (self.conf_addr >> (8 * (port - PCI_CONF_ADDR))) & 0xFF
+            // The kernel's CONF1 mechanism check is outl(0x80000000, 0xCF8)
+            // followed by inl(0xCF8) == 0x80000000: the read must return the
+            // FULL register for size-4 accesses. Masking to a single byte
+            // made the readback come up as 0x00, the check fail on every
+            // host, and the kernel declare "PCI: Fatal: No config space
+            // access function found" - no PCI device, virtio included,
+            // ever existed.
+            let lane = (port - PCI_CONF_ADDR) as u32;
+            let mask = match size {
+                1 => 0xFFu32,
+                2 => 0xFFFF,
+                _ => 0xFFFF_FFFF,
+            };
+            (self.conf_addr >> (8 * lane)) & mask
         } else if (PCI_CONF_DATA..PCI_CONF_DATA + 4).contains(&port) {
             let lane = (port - PCI_CONF_DATA) as u32;
             let off = (self.conf_addr & 0xFC) as u8;
@@ -532,6 +545,20 @@ mod tests {
         bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x10);
         bus.pio_write(PCI_CONF_DATA, 4, 0xFFFF_FFFF);
         assert_eq!(bus.pio_read(PCI_CONF_DATA, 4), !(64u32 - 1) & !3);
+    }
+
+    #[test]
+    fn conf_addr_port_readback_respects_size() {
+        // the kernel's CONF1 mechanism check: outl(0x80000000, 0xCF8) must
+        // read back in full on inl(0xCF8), or PCI is declared dead
+        let mut bus = PciBus::new();
+        bus.pio_write(PCI_CONF_ADDR, 4, 0x8000_0000);
+        assert_eq!(bus.pio_read(PCI_CONF_ADDR, 4), 0x8000_0000);
+        bus.pio_write(PCI_CONF_ADDR, 4, 0x8000_1234);
+        assert_eq!(bus.pio_read(PCI_CONF_ADDR, 2), 0x1234);
+        assert_eq!(bus.pio_read(PCI_CONF_ADDR, 1), 0x34);
+        assert_eq!(bus.pio_read(PCI_CONF_ADDR + 1, 1), 0x12);
+        assert_eq!(bus.pio_read(PCI_CONF_ADDR + 2, 2), 0x8000);
     }
 
     #[test]
