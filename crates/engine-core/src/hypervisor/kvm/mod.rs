@@ -322,17 +322,13 @@ impl KvmVcpu {
 
     /// Install the host-supported CPUID leaf set on this vCPU.
     fn setup_cpuid(&mut self) -> Result<()> {
-        const MAX_ENTRIES: usize = 256;
-        let buf_len = std::mem::size_of::<KvmCpuid2Header>()
-            + MAX_ENTRIES * std::mem::size_of::<KvmCpuidEntry2>();
-        let mut buf = vec![0u8; buf_len];
-        let hdr = buf.as_mut_ptr() as *mut KvmCpuid2Header;
-        // SAFETY: the buffer is MAX_ENTRIES large, so KVM's list always fits.
+        // The leaf set was queried system-level at `Kvm::new`; here it is a
+        // plain copy onto this vCPU.
+        let hdr = self.cpuid_buf.as_ptr() as *const KvmCpuid2Header;
+        // SAFETY: `cpuid_buf` holds a complete KvmCpuid2Header + entries
+        // produced by the system-level KVM_GET_SUPPORTED_CPUID query.
         unsafe {
-            (*hdr).nent = MAX_ENTRIES as u32;
-            ioctl(self.fd.as_raw_fd(), KVM_GET_SUPPORTED_CPUID, hdr.cast())
-                .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SUPPORTED_CPUID: {e}")))?;
-            ioctl(self.fd.as_raw_fd(), KVM_SET_CPUID2, hdr.cast())
+            ioctl(self.fd.as_raw_fd(), KVM_SET_CPUID2, hdr as *mut c_void)
                 .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_CPUID2: {e}")))?;
         }
         Ok(())
