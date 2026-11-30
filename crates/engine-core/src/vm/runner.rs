@@ -526,10 +526,23 @@ impl Machine {
                 }
             };
             if debug_exits {
-                eprintln!("engine01: exit vcpu{} = {:?}", vcpu.id(), exit);
-                debug_n += 1;
-                if debug_n >= 200 {
-                    debug_exits = false;
+                // The earlyprintk UART chatter (0x3f8-0x3ff) eats the exit
+                // budget long before the kernel reaches PCI init (arch
+                // initcall, ~0.44 s guest time), hiding exactly the
+                // traffic this log exists for: PCI config cycles
+                // (0xcf8/0xcfc), ACPI (0xb2/0x604/0x608), i8042 (0x60/0x64).
+                // Skip the UART and raise the cap accordingly.
+                let is_uart = |p: u16| (0x3F8..=0x3FF).contains(&p);
+                let skip_uart = match &exit {
+                    VcpuExit::IoOut { port, .. } | VcpuExit::IoIn { port, .. } => is_uart(*port),
+                    _ => false,
+                };
+                if !skip_uart {
+                    eprintln!("engine01: exit vcpu{} = {:?}", vcpu.id(), exit);
+                    debug_n += 1;
+                    if debug_n >= 20_000 {
+                        debug_exits = false;
+                    }
                 }
             }
             if last_uptime.elapsed() >= std::time::Duration::from_millis(250) {
