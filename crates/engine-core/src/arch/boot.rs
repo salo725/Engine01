@@ -268,13 +268,17 @@ pub fn setup(
     mem.write(load_at, &kernel.payload)?;
 
     // --- GDT ---------------------------------------------------------------
-    let gdt: [u64; 4] = [
+    // The 32-bit boot protocol (Documentation/arch/x86/boot.rst) mandates:
+    // selectors __BOOT_CS(0x10) and __BOOT_DS(0x18) must be 4G flat segments
+    // and CS/DS/ES/SS must point at them - so the GDT leads with two nulls.
+    let gdt: [u64; 5] = [
         0,
-        0x00CF_9A00_0000_FFFF, // code32 @ 0x08
-        0x00CF_9300_0000_FFFF, // data32 @ 0x10
-        0x0000_8B00_0000_0067, // 32-bit busy TSS @ 0x18
+        0,
+        0x00CF_9A00_0000_FFFF, // code32 @ 0x10 (__BOOT_CS)
+        0x00CF_9300_0000_FFFF, // data32 @ 0x18 (__BOOT_DS)
+        0x0000_8B00_0000_0067, // 32-bit busy TSS @ 0x20
     ];
-    let mut gdt_bytes = [0u8; 32];
+    let mut gdt_bytes = [0u8; 40];
     for (i, e) in gdt.iter().enumerate() {
         gdt_bytes[i * 8..i * 8 + 8].copy_from_slice(&e.to_le_bytes());
     }
