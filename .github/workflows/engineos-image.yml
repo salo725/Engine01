@@ -129,7 +129,9 @@ jobs:
           # the only guaranteed kernel output. Markers: the kernel banner,
           # then the userspace handoff ("Run /init as init process" is
           # printed when the kernel execs /init from the android-x86
-          # ramdisk).
+          # ramdisk). --linger keeps the VM running 150 s past the markers
+          # so the console tail shows how far Android userspace boots
+          # (device scan for SRC=, switch_root, init).
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -138,6 +140,7 @@ jobs:
             --cmdline "earlyprintk=serial,ttyS0,115200" \
             --expect "Linux version" \
             --expect "Run /init as init process" \
+            --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence

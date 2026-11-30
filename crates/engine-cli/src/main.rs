@@ -78,6 +78,11 @@ enum Cmd {
         /// Console substring that must appear (repeatable).
         #[arg(long = "expect")]
         expects: Vec<String>,
+        /// Keep the VM running this many seconds after all markers appear,
+        /// then print the console tail before passing (collects evidence of
+        /// how far the guest boots past the required milestones).
+        #[arg(long, default_value_t = 0)]
+        linger: u64,
         #[arg(long, default_value_t = 300)]
         timeout: u64,
     },
@@ -143,7 +148,7 @@ fn main() {
             timeout,
         } => {
             match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline)
-                .and_then(|cfg| run_machine(cfg, serial_stdout, &[], timeout))
+                .and_then(|cfg| run_machine(cfg, serial_stdout, &[], timeout, 0))
             {
                 Ok(()) => 0,
                 Err(e) => {
@@ -160,10 +165,11 @@ fn main() {
             vcpus,
             cmdline,
             expects,
+            linger,
             timeout,
         } => {
             match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline)
-                .and_then(|cfg| run_machine(cfg, true, &expects, timeout))
+                .and_then(|cfg| run_machine(cfg, true, &expects, timeout, linger))
             {
                 Ok(()) => 0,
                 Err(e) => {
@@ -193,6 +199,7 @@ fn run_machine(
     serial_stdout: bool,
     expects: &[String],
     timeout: u64,
+    linger: u64,
 ) -> Result<(), String> {
     let machine =
         Arc::new(Machine::new(cfg, serial_stdout).map_err(|e| format!("machine setup: {e}"))?);
@@ -237,7 +244,28 @@ fn run_machine(
                     }
                 }
                 if seen.iter().all(|s| *s) {
-                    println!("engine-cli: boot test passed");
+                    if linger > 0 {
+                        println!("engine-cli: boot test passed; lingering {linger}s");
+                        let linger_end = Instant::now() + Duration::from_secs(linger);
+                        while Instant::now() < linger_end {
+                            match machine.status() {
+                                VmStatus::Failed(e) => {
+                                    println!("engine-cli: vm failed during linger: {e}");
+                                    break;
+                                }
+                                VmStatus::Stopped => {
+                                    println!("engine-cli: vm stopped during linger");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                            std::thread::sleep(Duration::from_millis(500));
+                        }
+                        println!("---- console tail ----");
+                        println!("{}", machine.console_tail(12000));
+                    } else {
+                        println!("engine-cli: boot test passed");
+                    }
                     machine.shutdown();
                     machine.wait(10);
                     return Ok(());
