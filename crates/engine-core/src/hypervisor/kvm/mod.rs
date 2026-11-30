@@ -528,8 +528,58 @@ impl Vcpu for KvmVcpu {
     fn set_boot_state(&mut self, rip: u64, rsi: u64, gdt_base: u64, gdt_len: u16) -> Result<()> {
         self.setup_cpuid()?;
 
-        let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
+        // Phase 1 - leave real mode BEFORE touching segments.
+        //
+        // kvm_arch_vcpu_ioctl_set_sregs stores the segment registers first
+        // and CR0 last, so a single SET_SREGS that both loads flat PM
+        // segments and sets CR0.PE writes the segments while the vCPU is
+        // still in real mode. VMX (without unrestricted guest) canonicalizes
+        // segments stored in real mode into its emulated-rmode form - the
+        // granularity bit is dropped and the limit collapses - and the PE
+        // transition then "fixes up" PM segments from that destroyed copy.
+        // The kernel faults on its very first instruction fetch (CS limit
+        // 64 KiB < entry at 0x100000) and triple-faults into shutdown.
+        //
+        // So: enable protected mode with the vCPU's current real-mode
+        // segments first, then install the real flat segments while already
+        // in PM, where they are stored verbatim.
+        let mut cr0_sregs: KvmSregs = unsafe { std::mem::zeroed() };
         // SAFETY: KVM_GET_SREGS fills the struct.
+        unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_GET_SREGS,
+                &mut cr0_sregs as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SREGS: {e}")))?;
+        }
+        // CR0: keep whatever KVM reset the vCPU to and only OR in PE, the
+        // way crosvm does it - hard-coding a full CR0 value risks fighting
+        // the kernel's own reset state on different hosts.
+        // ENGINE01_BOOT_CR0 overrides for boot diagnostics (hex, e.g. 0x11).
+        cr0_sregs.cr0 |= X86_CR0_PE;
+        if let Ok(v) = std::env::var("ENGINE01_BOOT_CR0") {
+            if let Ok(v) = u64::from_str_radix(v.trim_start_matches("0x"), 16) {
+                eprintln!(
+                    "engine01: boot CR0 override {v:#x} (default was {:#x})",
+                    cr0_sregs.cr0
+                );
+                cr0_sregs.cr0 = v;
+            }
+        }
+        // SAFETY: KVM_SET_SREGS takes the filled struct.
+        unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_SET_SREGS,
+                &mut cr0_sregs as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_SREGS (phase 1): {e}")))?;
+        }
+
+        // Phase 2 - install the 32-bit boot state while in protected mode.
+        let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
+        // SAFETY: KVM_GET_SREGS fills the struct (now protected mode).
         unsafe {
             ioctl(
                 self.fd.as_raw_fd(),
@@ -560,20 +610,6 @@ impl Vcpu for KvmVcpu {
             limit: 0,
             padding: [0; 3],
         };
-        // CR0: keep whatever KVM reset the vCPU to and only OR in PE, the
-        // way crosvm does it - hard-coding a full CR0 value risks fighting
-        // the kernel's own reset state on different hosts.
-        // ENGINE01_BOOT_CR0 overrides for boot diagnostics (hex, e.g. 0x11).
-        sregs.cr0 |= X86_CR0_PE;
-        if let Ok(v) = std::env::var("ENGINE01_BOOT_CR0") {
-            if let Ok(v) = u64::from_str_radix(v.trim_start_matches("0x"), 16) {
-                eprintln!(
-                    "engine01: boot CR0 override {v:#x} (default was {:#x})",
-                    sregs.cr0
-                );
-                sregs.cr0 = v;
-            }
-        }
         sregs.cr4 = 0;
         sregs.efer = 0;
         sregs.cr8 = 0;
