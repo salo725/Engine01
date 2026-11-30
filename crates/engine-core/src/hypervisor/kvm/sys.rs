@@ -63,7 +63,8 @@ pub const KVM_SET_USER_MEMORY_REGION: c_ulong = iow::<KvmUserspaceMemoryRegion>(
 pub const KVM_CREATE_IRQCHIP: c_ulong = io(KVMIO, 0x60);
 
 /// KVM_SET_TSS_ADDR - place the shadow task-state segment outside RAM.
-pub const KVM_SET_TSS_ADDR: c_ulong = io(KVMIO, 0x62);
+/// (nr 0x47, per linux/kvm.h - NOT 0x62.)
+pub const KVM_SET_TSS_ADDR: c_ulong = io(KVMIO, 0x47);
 pub const KVM_IRQ_LINE: c_ulong = iow::<KvmIrqLevel>(KVMIO, 0x61);
 pub const KVM_CREATE_PIT2: c_ulong = iow::<KvmPitConfig>(KVMIO, 0x77);
 pub const KVM_RUN: c_ulong = io(KVMIO, 0x80);
