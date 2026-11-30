@@ -18,6 +18,8 @@ use sys::*;
 pub struct Kvm {
     dev: File,
     vm: File,
+    /// Size of the per-vCPU run area (from the system fd).
+    run_mmap_size: usize,
 }
 
 impl Kvm {
@@ -47,7 +49,16 @@ impl Kvm {
         // SAFETY: the fd was freshly created by KVM_CREATE_VM and is now
         // owned by this File.
         let vm = unsafe { File::from_raw_fd(vm_fd) };
-        Ok(Kvm { dev, vm })
+        // The run-area size is a SYSTEM-level ioctl (it must not be called
+        // on a VM or vCPU fd - that returns EINVAL).
+        let run_mmap_size = ioctl0(dev.as_raw_fd(), KVM_GET_VCPU_MMAP_SIZE)
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_VCPU_MMAP_SIZE: {e}")))?
+            as usize;
+        Ok(Kvm {
+            dev,
+            vm,
+            run_mmap_size,
+        })
     }
 
     /// Whether the host supports a capability.
@@ -146,7 +157,7 @@ impl Hypervisor for Kvm {
         }
         // SAFETY: the fd was freshly created and is now owned by this File.
         let fd = unsafe { File::from_raw_fd(r) };
-        Ok(Box::new(KvmVcpu::new(fd, id)?))
+        Ok(Box::new(KvmVcpu::new(fd, id, self.run_mmap_size)?))
     }
 }
 
@@ -181,10 +192,8 @@ pub struct KvmVcpu {
 unsafe impl Send for KvmVcpu {}
 
 impl KvmVcpu {
-    fn new(fd: File, id: u32) -> Result<KvmVcpu> {
-        let run_size = ioctl0(fd.as_raw_fd(), KVM_GET_VCPU_MMAP_SIZE)
-            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_VCPU_MMAP_SIZE: {e}")))?
-            as usize;
+    fn new(fd: File, id: u32, run_size: usize) -> Result<KvmVcpu> {
+        // `run_size` comes from the system fd at Kvm::new time.
         // SAFETY: mmap of the vcpu run area with KVM's reported size.
         let ptr = unsafe {
             libc::mmap(
