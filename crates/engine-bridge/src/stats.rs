@@ -23,10 +23,13 @@ pub struct GuestStats {
 
 /// Collect a snapshot.
 pub fn snapshot(adb: &mut AdbClient) -> std::io::Result<GuestStats> {
-    let mut s = GuestStats::default();
-    s.android = adb
+    let android = adb
         .shell_line("getprop ro.build.version.release")
         .unwrap_or_default();
+    let mut s = GuestStats {
+        android,
+        ..Default::default()
+    };
     if let Ok(u) = adb.shell_line("cat /proc/uptime") {
         s.uptime_s = u
             .split_whitespace()

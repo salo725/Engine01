@@ -56,10 +56,13 @@ impl IrqCtl {
     }
 }
 
+/// One fixed-range registration.
+type PioEntry = (u16, u16, Arc<Mutex<dyn PioDevice>>);
+
 /// Simple I/O port bus: fixed-range devices first, then catch-all devices
 /// (the PCI bus, which ignores ports outside its BARs).
 pub struct PioBus {
-    fixed: Vec<(u16, u16, Arc<Mutex<dyn PioDevice>>)>,
+    fixed: Vec<PioEntry>,
     catch_all: Vec<Arc<Mutex<dyn PioDevice>>>,
 }
 
@@ -86,11 +89,11 @@ impl PioBus {
     /// Dispatch a port read.
     pub fn read(&self, port: u16, size: u8) -> u32 {
         for (first, last, dev) in &self.fixed {
-            if port >= *first && port <= *last {
+            if (*first..=*last).contains(&port) {
                 return dev.lock().unwrap().pio_read(port, size);
             }
         }
-        for dev in &self.catch_all {
+        if let Some(dev) = self.catch_all.first() {
             return dev.lock().unwrap().pio_read(port, size);
         }
         0
@@ -99,12 +102,12 @@ impl PioBus {
     /// Dispatch a port write.
     pub fn write(&self, port: u16, size: u8, value: u32) {
         for (first, last, dev) in &self.fixed {
-            if port >= *first && port <= *last {
+            if (*first..=*last).contains(&port) {
                 dev.lock().unwrap().pio_write(port, size, value);
                 return;
             }
         }
-        for dev in &self.catch_all {
+        if let Some(dev) = self.catch_all.first() {
             dev.lock().unwrap().pio_write(port, size, value);
         }
     }

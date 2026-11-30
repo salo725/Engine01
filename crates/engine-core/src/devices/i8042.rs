@@ -19,7 +19,6 @@ enum PendingCmd {
     None,
     WriteConfig,
     WriteOutPort,
-    WriteInPort,
     ToMouse,
 }
 
@@ -189,9 +188,6 @@ impl PioDevice for I8042 {
                 }
                 PendingCmd::WriteOutPort => {
                     // bit0 = A20 gate (always on), bit1 = reset
-                    self.pending = PendingCmd::None;
-                }
-                PendingCmd::WriteInPort => {
                     self.pending = PendingCmd::None;
                 }
                 PendingCmd::ToMouse => {

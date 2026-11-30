@@ -21,7 +21,6 @@ pub struct DownloadState {
 pub struct ImagesView {
     pub state: Arc<DownloadState>,
     pub importing: Option<String>,
-    pub verify_result: Option<String>,
 }
 
 impl ImagesView {
@@ -30,7 +29,6 @@ impl ImagesView {
         ImagesView {
             state: Arc::new(DownloadState::default()),
             importing: None,
-            verify_result: None,
         }
     }
 

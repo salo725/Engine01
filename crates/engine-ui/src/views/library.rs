@@ -110,7 +110,6 @@ impl DirBrowser {
                         clicked = Some((e.clone(), is_dir));
                     }
                 }
-                drop(());
                 if let Some((e, is_dir)) = clicked {
                     if is_dir {
                         self.path = e;

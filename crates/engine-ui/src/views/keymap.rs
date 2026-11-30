@@ -96,11 +96,11 @@ impl KeymapView {
                 Pos2::new(rect.center().x, rect.center().y),
                 egui::vec2(frame_w, frame_h),
             );
-            painter.rect_filled(frame, egui::Rounding::same(14.0), theme::PANEL);
+            painter.rect_filled(frame, egui::Rounding::same(14.0_f32), theme::PANEL);
             painter.rect_stroke(
                 frame,
-                egui::Rounding::same(14.0),
-                egui::Stroke::new(2.0, theme::ACCENT2),
+                egui::Rounding::same(14.0_f32),
+                egui::Stroke::new(2.0_f32, theme::ACCENT2),
             );
             // notch for realism
             painter.rect_filled(
@@ -108,7 +108,7 @@ impl KeymapView {
                     Pos2::new(frame.center().x, frame.top() + 12.0),
                     egui::vec2(60.0, 4.0),
                 ),
-                egui::Rounding::same(2.0),
+                egui::Rounding::same(2.0_f32),
                 theme::DIM,
             );
 

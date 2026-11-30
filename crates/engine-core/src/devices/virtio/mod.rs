@@ -29,8 +29,6 @@ pub const VIRTIO_ID_NET: u16 = 1;
 pub const VIRTIO_ID_BLOCK: u16 = 2;
 
 // status bits
-const STATUS_ACK: u8 = 1;
-const STATUS_DRIVER: u8 = 2;
 const STATUS_DRIVER_OK: u8 = 4;
 
 // ISR bits
@@ -493,9 +491,7 @@ mod tests {
         dev.pio_write(QUEUE_PFN, 4, pfn);
         // status: driver ok
         dev.pio_write(
-            STATUS,
-            1,
-            STATUS_ACK as u32 | STATUS_DRIVER as u32 | STATUS_DRIVER_OK as u32,
+            STATUS, 1, 7, // ACK | DRIVER | DRIVER_OK
         );
         // notify
         dev.pio_write(QUEUE_NOTIFY, 2, 0);

@@ -87,7 +87,7 @@ impl HomeView {
                                             .color(egui::Color32::BLACK),
                                     )
                                     .fill(theme::ACCENT)
-                                    .rounding(egui::Rounding::same(7.0)),
+                                    .rounding(egui::Rounding::same(7.0_f32)),
                                 );
                                 if started.clicked() {
                                     let inst = app.cfg.active_instance().cloned();
@@ -187,24 +187,21 @@ impl HomeView {
                     });
                 });
                 let style = egui::TextStyle::Monospace.resolve(ui.style());
-                let mut layout = ui
-                    .allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), 170.0),
-                        egui::Layout::top_down(egui::Align::LEFT),
-                        |ui| {
-                            ui.style_mut()
-                                .text_styles
-                                .insert(egui::TextStyle::Monospace, style)
-                        },
-                    )
-                    .response;
+                let _ = ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 170.0),
+                    egui::Layout::top_down(egui::Align::LEFT),
+                    |ui| {
+                        ui.style_mut()
+                            .text_styles
+                            .insert(egui::TextStyle::Monospace, style)
+                    },
+                );
                 let text = app
                     .rt
                     .machine
                     .as_ref()
                     .map(|m| m.console_tail(6000))
                     .unwrap_or_else(|| "instance not running".to_string());
-                layout = layout.on_hover_text(""); // anchor
                 ui.add(
                     egui::TextEdit::multiline(&mut text.as_str())
                         .font(egui::TextStyle::Monospace)

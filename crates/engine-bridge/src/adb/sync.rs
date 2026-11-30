@@ -71,13 +71,10 @@ pub fn push(
     }
     AdbMessage::new(super::proto::OKAY, local_id, reply.arg0).send(stream, &[])?;
     if reply.payload.len() >= 8 && &reply.payload[0..4] == b"FAIL" {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!(
-                "push failed: {}",
-                String::from_utf8_lossy(&reply.payload[8..])
-            ),
-        ));
+        return Err(std::io::Error::other(format!(
+            "push failed: {}",
+            String::from_utf8_lossy(&reply.payload[8..])
+        )));
     }
 
     // QUIT
@@ -116,10 +113,10 @@ pub fn pull(stream: &mut TcpStream, local_id: u32, remote: &str) -> std::io::Res
                 b"DATA" => out.extend_from_slice(&p[8..end]),
                 b"DONE" => return Ok(out),
                 b"FAIL" => {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::Other,
-                        format!("pull failed: {}", String::from_utf8_lossy(&p[8..end])),
-                    ))
+                    return Err(std::io::Error::other(format!(
+                        "pull failed: {}",
+                        String::from_utf8_lossy(&p[8..end])
+                    )))
                 }
                 _ => {}
             }

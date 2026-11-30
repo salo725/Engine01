@@ -53,7 +53,7 @@ impl PioDevice for AcpiPm {
     fn pio_read(&mut self, port: u16, size: u8) -> u32 {
         match port {
             PM_TIMER_PORT if size >= 4 => self.pm_timer(),
-            PM_TIMER_PORT => (self.pm_timer() & 0xFF) as u32,
+            PM_TIMER_PORT => self.pm_timer() & 0xFF,
             PM1A_CNT_PORT => self.pm1a_cnt as u32,
             _ => 0,
         }

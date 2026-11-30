@@ -10,7 +10,7 @@ use crate::error::Result;
 use crate::guestmem::GuestMemory;
 
 /// Addresses of the individual tables inside the low BIOS area.
-const RSDP_ADDR: u64 = ACPI_TABLES_ADDR + 0x000;
+const RSDP_ADDR: u64 = ACPI_TABLES_ADDR;
 const RSDT_ADDR: u64 = ACPI_TABLES_ADDR + 0x200;
 const XSDT_ADDR: u64 = ACPI_TABLES_ADDR + 0x300;
 const FACP_ADDR: u64 = ACPI_TABLES_ADDR + 0x400;

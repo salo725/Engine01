@@ -83,10 +83,8 @@ impl PioDevice for Rtc {
         let v = value as u8;
         match port {
             CMOS_ADDR_PORT => self.idx = v & 0x7F,
-            CMOS_DATA_PORT => {
-                if self.idx == 0x0B {
-                    self.reg_b = v;
-                }
+            CMOS_DATA_PORT if self.idx == 0x0B => {
+                self.reg_b = v;
             }
             _ => {}
         }

@@ -154,7 +154,7 @@ mod tests {
         let bundle_dir = extract_bundle(&archive, &out).expect("extract");
         assert!(bundle_dir.join("image.json").exists());
         verify_sums(&bundle_dir).expect("verify sums");
-        let img = EngineImage::open(&bundle_dir).expect("open");
+        let _img = EngineImage::open(&bundle_dir).expect("open");
         // tamper + fail
         std::fs::write(bundle_dir.join("kernel"), b"EVIIL").unwrap();
         assert!(verify_sums(&bundle_dir).is_err());

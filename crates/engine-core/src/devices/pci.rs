@@ -380,9 +380,9 @@ impl Default for PciBus {
 
 impl PioDevice for PciBus {
     fn pio_read(&mut self, port: u16, size: u8) -> u32 {
-        if port >= PCI_CONF_ADDR && port < PCI_CONF_ADDR + 4 {
+        if (PCI_CONF_ADDR..PCI_CONF_ADDR + 4).contains(&port) {
             (self.conf_addr >> (8 * (port - PCI_CONF_ADDR))) & 0xFF
-        } else if port >= PCI_CONF_DATA && port < PCI_CONF_DATA + 4 {
+        } else if (PCI_CONF_DATA..PCI_CONF_DATA + 4).contains(&port) {
             let lane = (port - PCI_CONF_DATA) as u32;
             let off = (self.conf_addr & 0xFC) as u8;
             let full = self.config_read(off, 4);
@@ -398,7 +398,7 @@ impl PioDevice for PciBus {
     }
 
     fn pio_write(&mut self, port: u16, size: u8, value: u32) {
-        if port >= PCI_CONF_ADDR && port < PCI_CONF_ADDR + 4 {
+        if (PCI_CONF_ADDR..PCI_CONF_ADDR + 4).contains(&port) {
             let lane = (port - PCI_CONF_ADDR) * 8;
             let mask: u32 = if size >= 4 {
                 0xFFFF_FFFF
@@ -406,7 +406,7 @@ impl PioDevice for PciBus {
                 (1u32 << (8 * size)) - 1
             };
             self.conf_addr = (self.conf_addr & !(mask << lane)) | ((value & mask) << lane);
-        } else if port >= PCI_CONF_DATA && port < PCI_CONF_DATA + 4 {
+        } else if (PCI_CONF_DATA..PCI_CONF_DATA + 4).contains(&port) {
             let lane = (port - PCI_CONF_DATA) as u32;
             let off = (self.conf_addr & 0xFC) as u8;
             let full = value << (8 * lane);

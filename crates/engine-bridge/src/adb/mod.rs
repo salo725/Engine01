@@ -4,7 +4,6 @@ pub mod proto;
 pub mod sync;
 
 use proto::{read_packet, AdbMessage};
-use std::io::Write;
 use std::net::TcpStream;
 use std::path::Path;
 
@@ -122,10 +121,10 @@ impl AdbClient {
         if out.contains("Success") {
             Ok(out)
         } else {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("pm install failed: {}", out.trim()),
-            ))
+            Err(std::io::Error::other(format!(
+                "pm install failed: {}",
+                out.trim()
+            )))
         }
     }
 
@@ -205,11 +204,6 @@ impl AdbClient {
             s.push_str(&format!("android: {v}\n"));
         }
         s
-    }
-
-    /// The raw stream (used by sync).
-    pub(crate) fn stream(&mut self) -> &mut TcpStream {
-        &mut self.stream
     }
 }
 

@@ -77,7 +77,7 @@ impl DisplayView {
         });
         ui.add_space(8.0);
 
-        let Some(m) = app.rt.machine.as_ref().map(|h| h.clone()) else {
+        let Some(m) = app.rt.machine.clone() else {
             theme::card().show(ui, |ui| {
                 ui.set_min_height(ui.available_height() - 10.0);
                 ui.vertical_centered(|ui| {
@@ -124,9 +124,11 @@ impl DisplayView {
             for row in 0..h as usize {
                 let src = &vram[row * stride..row * stride + stride];
                 let dst = &mut pixels[row * w as usize..(row + 1) * w as usize];
-                for (d, s4) in dst.iter_mut().zip(src.chunks_exact(4)) {
+                let mut i = 0usize;
+                for d in dst.iter_mut() {
                     // guest VBE: B,G,R,X -> egui RGBA (unmultiplied)
-                    *d = Color32::from_rgba_unmultiplied(s4[2], s4[1], s4[0], 255);
+                    *d = Color32::from_rgba_unmultiplied(src[i + 2], src[i + 1], src[i], 255);
+                    i += 4;
                 }
             }
             tex.set(img, TextureOptions::LINEAR);
@@ -161,13 +163,16 @@ impl DisplayView {
                     ui.painter().circle_stroke(
                         center,
                         r,
-                        egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(0, 217, 255, 160)),
+                        egui::Stroke::new(
+                            1.5_f32,
+                            Color32::from_rgba_unmultiplied(0, 217, 255, 160),
+                        ),
                     );
                     ui.painter().text(
                         center,
                         egui::Align2::CENTER_CENTER,
                         format!("{}\n{}", b.label, b.key),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(11.0_f32),
                         Color32::from_rgba_unmultiplied(230, 235, 245, 220),
                     );
                     let _ = circle;
@@ -218,8 +223,11 @@ impl DisplayView {
         let mut out = Vec::with_capacity(54 + w as usize * h as usize * 3);
         out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
         for row in 0..h as usize {
-            for px in vram[row * stride..row * stride + stride].chunks_exact(4) {
-                out.extend_from_slice(&[px[2], px[1], px[0]]);
+            let src = &vram[row * stride..row * stride + stride];
+            let mut i = 0usize;
+            while i + 3 < src.len() {
+                out.extend_from_slice(&[src[i + 2], src[i + 1], src[i]]);
+                i += 4;
             }
         }
         match std::fs::write(&path, out) {

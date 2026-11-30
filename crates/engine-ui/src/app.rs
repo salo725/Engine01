@@ -245,7 +245,7 @@ impl App for EngineApp {
         self.tick = self.tick.wrapping_add(1);
         self.route_input(ctx);
         self.rt.poll();
-        if self.tick % 30 == 0 {
+        if self.tick.is_multiple_of(30) {
             self.host.sample();
         }
 
@@ -293,7 +293,7 @@ impl App for EngineApp {
                     };
                     let pill = egui::Frame::default()
                         .fill(color.gamma_multiply(0.18))
-                        .rounding(egui::Rounding::same(6.0))
+                        .rounding(egui::Rounding::same(6.0_f32))
                         .inner_margin(egui::Margin::symmetric(10.0, 4.0));
                     pill.show(ui, |ui| {
                         ui.label(egui::RichText::new(label).strong().size(12.0).color(color));
@@ -358,8 +358,8 @@ impl App for EngineApp {
                 .show(ctx, |ui| {
                     egui::Frame::default()
                         .fill(theme::CARD)
-                        .rounding(egui::Rounding::same(8.0))
-                        .inner_margin(egui::Margin::same(10.0))
+                        .rounding(egui::Rounding::same(8.0_f32))
+                        .inner_margin(egui::Margin::same(10.0_f32))
                         .show(ui, |ui| {
                             for t in &self.rt.toasts {
                                 let color = match t.kind {
@@ -381,7 +381,7 @@ impl App for EngineApp {
             .frame(
                 egui::Frame::default()
                     .fill(theme::BG)
-                    .inner_margin(egui::Margin::same(12.0)),
+                    .inner_margin(egui::Margin::same(12.0_f32)),
             )
             .show(ctx, |ui| {
                 // take the view out to avoid double mutable borrows

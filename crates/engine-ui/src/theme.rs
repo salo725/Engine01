@@ -41,11 +41,11 @@ pub fn install(ctx: &egui::Context) {
     v.widgets.active.bg_fill = Color32::from_rgb(0x2B, 0x36, 0x47);
     v.widgets.open.bg_fill = WIDGET;
     v.selection.bg_fill = ACCENT2.gamma_multiply(0.35);
-    v.selection.stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, DIM);
-    v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, TEXT);
-    v.widgets.hovered.fg_stroke = egui::Stroke::new(1.2, TEXT);
-    v.widgets.active.fg_stroke = egui::Stroke::new(1.4, ACCENT);
+    v.selection.stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, DIM);
+    v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
+    v.widgets.hovered.fg_stroke = egui::Stroke::new(1.2_f32, TEXT);
+    v.widgets.active.fg_stroke = egui::Stroke::new(1.4_f32, ACCENT);
     ctx.set_visuals(v);
 }
 
@@ -53,7 +53,7 @@ pub fn install(ctx: &egui::Context) {
 pub fn accent_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let btn = egui::Button::new(egui::RichText::new(label).strong().color(Color32::BLACK))
         .fill(ACCENT)
-        .rounding(Rounding::same(7.0));
+        .rounding(Rounding::same(7.0_f32));
     ui.add(btn)
 }
 
@@ -61,7 +61,7 @@ pub fn accent_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 pub fn ghost_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let btn = egui::Button::new(egui::RichText::new(label).color(TEXT))
         .fill(WIDGET)
-        .rounding(Rounding::same(7.0));
+        .rounding(Rounding::same(7.0_f32));
     ui.add(btn)
 }
 
@@ -69,7 +69,7 @@ pub fn ghost_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 pub fn danger_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let btn = egui::Button::new(egui::RichText::new(label).strong().color(Color32::WHITE))
         .fill(DANGER)
-        .rounding(Rounding::same(7.0));
+        .rounding(Rounding::same(7.0_f32));
     ui.add(btn)
 }
 
@@ -77,9 +77,12 @@ pub fn danger_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 pub fn card() -> egui::Frame {
     egui::Frame::default()
         .fill(CARD)
-        .inner_margin(egui::Margin::same(14.0))
-        .rounding(Rounding::same(10.0))
-        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x22, 0x2A, 0x38)))
+        .inner_margin(egui::Margin::same(14.0_f32))
+        .rounding(Rounding::same(10.0_f32))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            Color32::from_rgb(0x22, 0x2A, 0x38),
+        ))
 }
 
 /// A subtle header label.
@@ -111,9 +114,10 @@ pub fn gauge(ui: &mut egui::Ui, label: &str, frac: f32, color: Color32) {
             egui::Sense::hover(),
         );
         let bg = WIDGET;
-        ui.painter().rect_filled(rect, Rounding::same(4.0), bg);
+        ui.painter().rect_filled(rect, Rounding::same(4.0_f32), bg);
         let mut bar = rect;
         bar.set_width(rect.width() * frac);
-        ui.painter().rect_filled(bar, Rounding::same(4.0), color);
+        ui.painter()
+            .rect_filled(bar, Rounding::same(4.0_f32), color);
     });
 }

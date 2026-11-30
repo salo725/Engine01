@@ -112,12 +112,9 @@ impl SettingsView {
                     "Applies to the active instance; restart it to take effect.",
                 );
                 ui.add_space(6.0);
-                let mut changed = false;
                 if let Some(inst) = app.cfg.instances.first_mut() {
                     ui.add(egui::Slider::new(&mut inst.mem_mb, 512..=8192).text("Memory (MiB)"));
                     ui.add(egui::Slider::new(&mut inst.vcpus, 1..=8).text("Processor cores"));
-                    changed = true;
-                    let _ = changed;
                 } else {
                     theme::caption(ui, "no instance configured - create one in Instances");
                 }

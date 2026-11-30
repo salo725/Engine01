@@ -14,7 +14,7 @@ use std::os::raw::c_void;
 use std::sync::{Arc, Mutex};
 
 type Handle = *mut c_void;
-type HRESULT = i32;
+type Hresult = i32;
 
 // property codes
 const WHV_PARTITION_PROPERTY_CODE_PROCESSOR_COUNT: u32 = 0x1;
@@ -30,12 +30,9 @@ const WHV_RUN_VP_EXIT_REASON_X64_IO_PORT_ACCESS: u32 = 2;
 const WHV_RUN_VP_EXIT_REASON_UNRECOVERABLE_EXCEPTION: u32 = 4;
 const WHV_RUN_VP_EXIT_REASON_INVALID_VP_REGISTER_VALUE: u32 = 5;
 const WHV_RUN_VP_EXIT_REASON_UNSUPPORTED_FEATURE: u32 = 6;
-const WHV_RUN_VP_EXIT_REASON_X64_APIC_EOI: u32 = 9;
-const WHV_RUN_VP_EXIT_REASON_X64_CPUID: u32 = 10;
 const WHV_RUN_VP_EXIT_REASON_X64_MSR_ACCESS: u32 = 11;
 const WHV_RUN_VP_EXIT_REASON_X64_HALT: u32 = 14;
 const WHV_RUN_VP_EXIT_REASON_X64_INTERRUPTION_DELIVERABLE: u32 = 17;
-const WHV_RUN_VP_EXIT_REASON_X64_APIC_SMI: u32 = 18;
 const WHV_RUN_VP_EXIT_REASON_CANCELED: u32 = 0x1002;
 
 // register names used for boot state
@@ -128,42 +125,43 @@ struct WhvRegisterNameValue {
 
 #[link(name = "WinHvPlatform")]
 extern "system" {
-    fn WHvCreatePartition(partition: *mut Handle) -> HRESULT;
-    fn WHvSetupPartition(partition: Handle) -> HRESULT;
-    fn WHvDeletePartition(partition: Handle) -> HRESULT;
+    fn WHvCreatePartition(partition: *mut Handle) -> Hresult;
+    fn WHvSetupPartition(partition: Handle) -> Hresult;
+    fn WHvDeletePartition(partition: Handle) -> Hresult;
     fn WHvSetPartitionProperty(
         partition: Handle,
         code: u32,
         value: *const c_void,
         size: u32,
-    ) -> HRESULT;
+    ) -> Hresult;
     fn WHvMapGpaRange(
         partition: Handle,
         source: *mut c_void,
         guest: u64,
         size: u64,
         flags: u32,
-    ) -> HRESULT;
-    fn WHvCreateVirtualProcessor(partition: Handle, index: u32, flags: u32) -> HRESULT;
+    ) -> Hresult;
+    fn WHvCreateVirtualProcessor(partition: Handle, index: u32, flags: u32) -> Hresult;
     fn WHvRunVirtualProcessor(
         partition: Handle,
         index: u32,
         exit: *mut WhvExitContext,
         size: u32,
-    ) -> HRESULT;
-    fn WHvCancelRunVirtualProcessor(partition: Handle, index: u32, flags: u64) -> HRESULT;
+    ) -> Hresult;
+    #[allow(dead_code)]
+    fn WHvCancelRunVirtualProcessor(partition: Handle, index: u32, flags: u64) -> Hresult;
     fn WHvSetVirtualProcessorRegisters(
         partition: Handle,
         index: u32,
         names: *const u32,
         count: u32,
         values: *const WhvRegisterValue,
-    ) -> HRESULT;
+    ) -> Hresult;
 }
 
 const GPA_FLAGS_READ_WRITE_EXECUTE: u32 = 0x7;
 
-fn hres(r: HRESULT) -> Result<()> {
+fn hres(r: Hresult) -> Result<()> {
     if r < 0 {
         Err(CoreError::Hypervisor(format!("WHPX error {r:#010x}")))
     } else {

@@ -75,7 +75,6 @@ pub struct Machine {
     vcpu_tids: Arc<Mutex<Vec<usize>>>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
     started_at: Mutex<Option<Instant>>,
-    serial_stdout: bool,
 }
 
 impl Machine {
@@ -184,7 +183,7 @@ impl Machine {
             }));
             let n = Arc::clone(&nat_shared);
             let guest_tx: crate::devices::virtio::net::GuestTx = Arc::new(move |frame: &[u8]| {
-                if let Some(mut nat) = n.try_lock().ok() {
+                if let Ok(mut nat) = n.try_lock() {
                     nat.guest_tx(frame);
                 }
             });
@@ -291,7 +290,6 @@ impl Machine {
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
             threads: Mutex::new(Vec::new()),
             started_at: Mutex::new(None),
-            serial_stdout,
         })
     }
 

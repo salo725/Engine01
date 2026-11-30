@@ -27,7 +27,6 @@ const TCP_RST: u8 = 0x04;
 const TCP_PSH: u8 = 0x08;
 const TCP_ACK: u8 = 0x10;
 
-const MTU: usize = 1500;
 const MSS_CHUNK: usize = 1400;
 
 /// Receive window we advertise toward the guest.
@@ -140,12 +139,13 @@ fn ip_be(v: [u8; 4]) -> u32 {
 /// RFC 1071 checksum.
 fn checksum(data: &[u8]) -> u16 {
     let mut sum: u32 = 0;
-    let mut chunks = data.chunks_exact(2);
-    for c in &mut chunks {
-        sum += u16::from_be_bytes([c[0], c[1]]) as u32;
+    let mut i = 0usize;
+    while i + 1 < data.len() {
+        sum += u16::from_be_bytes([data[i], data[i + 1]]) as u32;
+        i += 2;
     }
-    if let [b] = chunks.remainder() {
-        sum += (*b as u32) << 8;
+    if i < data.len() {
+        sum += (data[i] as u32) << 8;
     }
     while sum >> 16 != 0 {
         sum = (sum & 0xFFFF) + (sum >> 16);
@@ -556,7 +556,7 @@ impl Nat {
             let want = flow.our_ack;
             let start = seq;
             let offset = want.wrapping_sub(start);
-            let data: &[u8] = if offset as u32 > payload.len() as u32 {
+            let data: &[u8] = if offset > payload.len() as u32 {
                 // fully duplicate
                 &[]
             } else if offset > 0 {
@@ -656,58 +656,53 @@ impl Nat {
 
         // host forwards: accept new host connections
         for (fwd, listener) in &self.hostfwd {
-            loop {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        let _ = stream.set_nonblocking(true);
-                        let sport = self.inbound_next_port;
-                        self.inbound_next_port += 1;
-                        if self.inbound_next_port > 60000 {
-                            self.inbound_next_port = 40000;
-                        }
-                        let our_isn = self.isn_counter;
-                        self.isn_counter = self.isn_counter.wrapping_add(64000);
-                        let key = (self.gw_ip, sport, fwd.guest_port);
-                        let flow = TcpFlow {
-                            guest_port: fwd.guest_port,
-                            dst_ip: self.gw_ip,
-                            dst_port: sport,
-                            our_seq: our_isn,
-                            our_ack: 0,
-                            guest_ack: our_isn.wrapping_add(1),
-                            guest_window: OUR_WINDOW,
-                            established: false,
-                            fin_sent: false,
-                            guest_fin: false,
-                            dead: false,
-                            host: Some(stream),
-                            host_up: true,
-                            host_eof: false,
-                            wbuf: VecDeque::new(),
-                            rbuf: VecDeque::new(),
-                            inbound: true,
-                            age_ms: 0,
-                        };
-                        // SYN toward the guest
-                        let pkt = build_tcp(
-                            self.guest_mac,
-                            self.next_ip_id.fetch_add(1, Ordering::Relaxed),
-                            self.gw_ip,
-                            self.guest_ip,
-                            sport,
-                            fwd.guest_port,
-                            our_isn,
-                            0,
-                            TCP_SYN,
-                            OUR_WINDOW,
-                            &[],
-                        );
-                        self.rx_out.push_back(pkt);
-                        self.flows.insert(key, flow);
-                        self.stats.tcp_flows = self.flows.len() as u64;
-                    }
-                    Err(_) => break,
+            while let Ok((stream, _)) = listener.accept() {
+                let _ = stream.set_nonblocking(true);
+                let sport = self.inbound_next_port;
+                self.inbound_next_port += 1;
+                if self.inbound_next_port > 60000 {
+                    self.inbound_next_port = 40000;
                 }
+                let our_isn = self.isn_counter;
+                self.isn_counter = self.isn_counter.wrapping_add(64000);
+                let key = (self.gw_ip, sport, fwd.guest_port);
+                let flow = TcpFlow {
+                    guest_port: fwd.guest_port,
+                    dst_ip: self.gw_ip,
+                    dst_port: sport,
+                    our_seq: our_isn,
+                    our_ack: 0,
+                    guest_ack: our_isn.wrapping_add(1),
+                    guest_window: OUR_WINDOW,
+                    established: false,
+                    fin_sent: false,
+                    guest_fin: false,
+                    dead: false,
+                    host: Some(stream),
+                    host_up: true,
+                    host_eof: false,
+                    wbuf: VecDeque::new(),
+                    rbuf: VecDeque::new(),
+                    inbound: true,
+                    age_ms: 0,
+                };
+                // SYN toward the guest
+                let pkt = build_tcp(
+                    self.guest_mac,
+                    self.next_ip_id.fetch_add(1, Ordering::Relaxed),
+                    self.gw_ip,
+                    self.guest_ip,
+                    sport,
+                    fwd.guest_port,
+                    our_isn,
+                    0,
+                    TCP_SYN,
+                    OUR_WINDOW,
+                    &[],
+                );
+                self.rx_out.push_back(pkt);
+                self.flows.insert(key, flow);
+                self.stats.tcp_flows = self.flows.len() as u64;
             }
         }
 

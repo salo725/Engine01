@@ -100,34 +100,29 @@ jobs:
           ls -la /dev/kvm || (sudo apt-get update && sudo apt-get install -y cpu-checker && sudo kvm-ok || true)
       - name: Build engine-cli
         run: cargo build --release -p engine-cli --features engine-core/kvm
-      - name: Fetch a test kernel (Alpine virt, cached)
+      - name: Fetch a test kernel (Debian netboot - rolling-stable URL)
         run: |
-          curl -sL -o alpine-virt.tar.gz \
-            https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.3-x86_64-bios-cloudinit-r0.qcow2 || true
-          curl -sL -o netboot.tar.gz \
-            https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/netboot-3.21.3.tar.gz || true
-          ls -la *.tar.gz || true
+          curl -sSL --retry 3 -o netboot.tar.gz \
+            https://deb.debian.org/debian/dists/stable/main/installer-amd64/current/images/netboot/netboot.tar.gz
+          mkdir -p netboot && tar -xzf netboot.tar.gz -C netboot
+          KERNEL=$(find netboot -name 'linux' -path '*netboot*' | head -1)
+          INITRD=$(find netboot -name 'initrd.gz' -path '*netboot*' | head -1)
+          echo "KERNEL=$KERNEL"
+          echo "INITRD=$INITRD"
+          test -n "$KERNEL" && test -n "$INITRD"
       - name: Boot test
         run: |
-          # The real validation: run engine-cli against a small kernel + initrd
-          # with 512 MiB / 1 vCPU and wait for the console to report markers.
-          # If no netboot image is reachable, this job degrades to a KVM smoke test.
-          if [ -f netboot.tar.gz ] && tar -tzf netboot.tar.gz >/dev/null 2>&1; then
-            mkdir -p netboot && tar -xzf netboot.tar.gz -C netboot
-            KERNEL=$(find netboot -name 'vmlinuz-virt' | head -1)
-            INITRD=$(find netboot -name 'initramfs-virt' | head -1)
-            if [ -n "$KERNEL" ] && [ -n "$INITRD" ]; then
-              dd if=/dev/zero of=data.img bs=1M count=64 status=none
-              sudo timeout 120 ./target/release/engine-cli boot-test \
-                --kernel "$KERNEL" --initrd "$INITRD" \
-                --disk data.img --disk data.img --mem 512 --vcpus 1 \
-                --cmdline "console=ttyS0 rdinit=/bin/sh" \
-                --expect "Linux version" --timeout 90 || true
-            fi
-          else
-            echo "netboot image unavailable - KVM smoke test only"
-            ls -la /dev/kvm || true
-          fi
+          # Real end-to-end engine validation: our own VMM boots a real Linux
+          # kernel on GitHub's KVM-enabled runner and the console must report
+          # the kernel banner.
+          KERNEL=$(find netboot -name 'linux' -path '*netboot*' | head -1)
+          INITRD=$(find netboot -name 'initrd.gz' -path '*netboot*' | head -1)
+          dd if=/dev/zero of=data.img bs=1M count=64 status=none
+          ./target/release/engine-cli boot-test \
+            --kernel "$KERNEL" --initrd "$INITRD" \
+            --disk data.img --disk data.img --mem 512 --vcpus 1 \
+            --cmdline "console=ttyS0" \
+            --expect "Linux version" --timeout 120
 
   release:
     name: Release

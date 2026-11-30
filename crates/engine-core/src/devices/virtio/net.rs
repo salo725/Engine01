@@ -118,7 +118,7 @@ impl VirtioBackend for Net {
             if d.len as usize <= start {
                 continue;
             }
-            let n = ((d.len as usize - start).min(1514 - frame.len())).max(0);
+            let n = (d.len as usize - start).min(1514 - frame.len());
             if n == 0 {
                 continue;
             }

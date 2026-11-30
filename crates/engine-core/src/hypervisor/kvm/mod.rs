@@ -294,18 +294,10 @@ impl KvmVcpu {
         // SAFETY: the buffer is MAX_ENTRIES large, so KVM's list always fits.
         unsafe {
             (*hdr).nent = MAX_ENTRIES as u32;
-            ioctl(
-                self.fd.as_raw_fd(),
-                KVM_GET_SUPPORTED_CPUID,
-                hdr as *mut KvmCpuid2Header as *mut c_void,
-            )
-            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SUPPORTED_CPUID: {e}")))?;
-            ioctl(
-                self.fd.as_raw_fd(),
-                KVM_SET_CPUID2,
-                hdr as *mut KvmCpuid2Header as *mut c_void,
-            )
-            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_CPUID2: {e}")))?;
+            ioctl(self.fd.as_raw_fd(), KVM_GET_SUPPORTED_CPUID, hdr.cast())
+                .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SUPPORTED_CPUID: {e}")))?;
+            ioctl(self.fd.as_raw_fd(), KVM_SET_CPUID2, hdr.cast())
+                .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_CPUID2: {e}")))?;
         }
         Ok(())
     }
@@ -378,6 +370,9 @@ impl Vcpu for KvmVcpu {
             }
         }
 
+        // The loop shape documents the state machine; every exit resolves
+        // in one iteration (each arm returns), so it never spins.
+        #[allow(clippy::never_loop)]
         loop {
             // SAFETY: KVM_RUN with no argument operates on the mapped area.
             let r = unsafe { libc::ioctl(self.fd.as_raw_fd(), KVM_RUN, 0usize) };

@@ -78,10 +78,6 @@ impl Blk {
             metrics: Arc::new(BlkMetrics::default()),
         })
     }
-
-    fn total_bytes(&self) -> u64 {
-        self.capacity_sectors as u64 * 512
-    }
 }
 
 impl VirtioBackend for Blk {

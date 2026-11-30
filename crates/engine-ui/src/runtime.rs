@@ -4,7 +4,6 @@
 use crate::config::AppConfig;
 use engine_bridge::input::InputRouter;
 use engine_bridge::{AdbClient, GuestStats, HelperClient, HELPER_PORT};
-use engine_core::arch::boot::android_cmdline;
 use engine_core::{MachineHandle, VmStatus};
 use engine_keymap::scancode;
 use engine_keymap::{ButtonMode, KeymapProfile};
@@ -276,11 +275,8 @@ impl VmRuntime {
         let accepted: Vec<std::net::TcpStream> = {
             let mut acc = Vec::new();
             if let Some(l) = self.helper_listener.as_mut() {
-                loop {
-                    match l.accept() {
-                        Ok((stream, _)) => acc.push(stream),
-                        Err(_) => break,
-                    }
+                while let Ok((stream, _)) = l.accept() {
+                    acc.push(stream);
                 }
             }
             acc
@@ -318,14 +314,6 @@ impl VmRuntime {
         // drop toasts older than 6s
         self.toasts
             .retain(|t| t.at.elapsed() < Duration::from_secs(6));
-    }
-
-    /// The compiled cmdline helper for other UI parts.
-    pub fn cmdline_for(instance_id: &str) -> String {
-        format!(
-            "{} instance_id={instance_id}",
-            android_cmdline("/android-9.0-r2", "/dev/vdb", true, false)
-        )
     }
 }
 

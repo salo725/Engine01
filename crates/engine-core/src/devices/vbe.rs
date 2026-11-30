@@ -20,8 +20,6 @@ const REG_BPP: u8 = 3;
 const REG_ENABLE: u8 = 4;
 const REG_VIRT_WIDTH: u8 = 5;
 const REG_VIRT_HEIGHT: u8 = 6;
-const REG_XOFF: u8 = 7;
-const REG_YOFF: u8 = 8;
 const REG_VRAM: u8 = 9;
 
 // ENABLE bits
