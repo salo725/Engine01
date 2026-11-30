@@ -579,13 +579,18 @@ impl Vcpu for KvmVcpu {
 
         // Phase 2 - install the 32-bit boot state while in protected mode.
         //
-        // Nested-KVM hosts under Hyper-V/EVMCS have been observed to store
-        // this state corrupted: the segment granularity bit lands clear
-        // (with a 0xFFFFF limit CS collapses to 1 MiB and the kernel entry
-        // fetch at 0x100000 faults; with larger limits VM-entry is rejected
-        // outright with KVM_EXIT_FAIL_ENTRY 0x80000021). Set, read back and
-        // compare every architecturally meaningful field; re-set until the
-        // stored state is intact.
+        // Some nested-KVM hosts (runners under Hyper-V) store the segment
+        // granularity bit from KVM_SET_SREGS forced one way or the other -
+        // some always set it, others always clear it, regardless of what was
+        // written, and the corruption is deterministic per host. The
+        // boot-stage segments therefore use a 0xFFFFF limit, valid under
+        // both stored outcomes (see KvmSegment::code32), and the vCPU
+        // starts at the boot trampoline inside the first 1 MiB, which
+        // upgrades to the 4 GiB guest GDT descriptors and far-jumps to the
+        // kernel entry. Set, read back and compare every architecturally
+        // meaningful field anyway; re-set until the stored state is
+        // intact, so a genuinely corrupted store (any other field) is
+        // caught instead of entering the guest with garbage.
         let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
         // SAFETY: KVM_GET_SREGS fills the struct (now protected mode).
         unsafe {

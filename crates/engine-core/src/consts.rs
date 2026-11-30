@@ -35,6 +35,16 @@ pub const CMDLINE_ADDR: u64 = 0x20_000;
 pub const KERNEL_LOAD_ADDR: u64 = 0x100_000;
 /// Address of the minimal GDT we install for kernel entry.
 pub const BOOT_GDT_ADDR: u64 = 0x500;
+/// Address of the boot trampoline. Some nested-KVM hosts store the vCPU
+/// segment registers from KVM_SET_SREGS with the granularity bit forced
+/// clear, capping every segment at 1 MiB - too small to reach the kernel
+/// entry at 0x100000. The vCPU therefore starts here, inside the first
+/// 1 MiB: the trampoline `lgdt`s the guest GDT (4 GiB flat descriptors),
+/// reloads every segment from it and far-jumps to the kernel entry.
+/// Segment loads executed by the guest update the VMCS through the
+/// hardware itself - the KVM_SET_SREGS path whose stored state is
+/// corrupted on those hosts is not involved.
+pub const BOOT_TRAMPOLINE_ADDR: u64 = 0x8000;
 
 /// 32-bit boot protocol segment selectors (Documentation/x86/boot.rst).
 /// The GDT planted at `BOOT_GDT_ADDR` leads with two null entries so that

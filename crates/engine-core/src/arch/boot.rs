@@ -283,8 +283,41 @@ pub fn setup(
     }
     mem.write(BOOT_GDT_ADDR, &gdt_bytes)?;
 
+    // --- boot trampoline ---------------------------------------------------
+    // Some nested-KVM hosts store the vCPU segments from KVM_SET_SREGS with
+    // the granularity bit forced clear, capping them at 1 MiB - the kernel
+    // entry at 0x100000 is unreachable under such segments. Start the vCPU
+    // here instead, well inside the first 1 MiB, running a trampoline that
+    // `lgdt`s the guest GDT planted above (4 GiB flat descriptors), reloads
+    // every data segment from it and far-jumps to the kernel entry through
+    // `__BOOT_CS`. Guest-executed segment loads update the VMCS through the
+    // hardware itself, so this path works even on hosts that corrupt the
+    // KVM_SET_SREGS stores.
+    let gdtr_operand_off: u32 = 0x20;
+    let mut t: Vec<u8> = Vec::new();
+    // lgdt [gdtr]                    ; 0F 01 15 <disp32>
+    t.extend_from_slice(&[0x0F, 0x01, 0x15]);
+    t.extend_from_slice(&((BOOT_TRAMPOLINE_ADDR + gdtr_operand_off as u64) as u32).to_le_bytes());
+    // mov ax, __BOOT_DS              ; 66 B8 18 00
+    t.extend_from_slice(&[0x66, 0xB8]);
+    t.extend_from_slice(&BOOT_DS_SELECTOR.to_le_bytes());
+    // mov ds, ax / es / ss / fs / gs ; 8E D8 / 8E C0 / 8E D0 / 8E E0 / 8E E8
+    t.extend_from_slice(&[0x8E, 0xD8, 0x8E, 0xC0, 0x8E, 0xD0, 0x8E, 0xE0, 0x8E, 0xE8]);
+    // ljmp __BOOT_CS:entry           ; EA <offset32> <selector16>
+    t.extend_from_slice(&[0xEA]);
+    t.extend_from_slice(&(entry as u32).to_le_bytes());
+    t.extend_from_slice(&BOOT_CS_SELECTOR.to_le_bytes());
+    // pad to the gdtr operand, then: limit (5 entries) + base BOOT_GDT_ADDR
+    while t.len() < gdtr_operand_off as usize {
+        t.push(0x90);
+    }
+    t.extend_from_slice(&((gdt.len() * 8 - 1) as u16).to_le_bytes());
+    t.extend_from_slice(&(BOOT_GDT_ADDR as u32).to_le_bytes());
+    debug_assert_eq!(t.len(), 0x26);
+    mem.write(BOOT_TRAMPOLINE_ADDR, &t)?;
+
     Ok(BootState {
-        rip: entry,
+        rip: BOOT_TRAMPOLINE_ADDR,
         rsi: ZERO_PAGE_ADDR,
         gdt_base: BOOT_GDT_ADDR,
         gdt_len: (gdt.len() * 8 - 1) as u16,
@@ -371,10 +404,34 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(st.rip, 0x100000);
+        assert_eq!(st.rip, BOOT_TRAMPOLINE_ADDR);
         assert_eq!(st.rsi, ZERO_PAGE_ADDR);
         // payload installed
         assert_eq!(mem.read_obj::<u64>(0x100000).unwrap(), 0);
+        // trampoline installed: lgdt [BOOT_TRAMPOLINE_ADDR + 0x20]
+        let mut t = [0u8; 0x26];
+        mem.read(BOOT_TRAMPOLINE_ADDR, &mut t).unwrap();
+        assert_eq!(&t[0..3], &[0x0F, 0x01, 0x15], "lgdt opcode");
+        let gdtr = u32::from_le_bytes(t[3..7].try_into().unwrap());
+        assert_eq!(gdtr, (BOOT_TRAMPOLINE_ADDR + 0x20) as u32);
+        // ljmp __BOOT_CS:code32_start at the tail of the instruction stream
+        let lj = 0x15;
+        assert_eq!(t[lj], 0xEA, "ljmp opcode");
+        let target = u32::from_le_bytes(t[lj + 1..lj + 5].try_into().unwrap());
+        assert_eq!(target, 0x100000, "kernel entry");
+        let sel = u16::from_le_bytes(t[lj + 5..lj + 7].try_into().unwrap());
+        assert_eq!(sel, BOOT_CS_SELECTOR);
+        // gdtr operand: limit covers the five planted entries, base = GDT
+        assert_eq!(
+            u16::from_le_bytes(t[0x20..0x22].try_into().unwrap()),
+            st.gdt_len
+        );
+        assert_eq!(
+            u32::from_le_bytes(t[0x22..0x26].try_into().unwrap()),
+            BOOT_GDT_ADDR as u32
+        );
+        // nop padding between the instruction stream and the gdtr operand
+        assert_eq!(&t[0x1C..0x20], &[0x90; 4]);
         // cmdline installed
         let mut cm = [0u8; 4];
         mem.read(CMDLINE_ADDR, &mut cm).unwrap();

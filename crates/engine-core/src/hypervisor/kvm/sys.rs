@@ -186,6 +186,11 @@ pub struct KvmSegment {
 impl KvmSegment {
     /// Whether this segment equals another in every architecturally
     /// meaningful field (used to verify KVM_SET_SREGS round-trips).
+    ///
+    /// The granularity bit is deliberately excluded from the comparison:
+    /// the boot segments below are valid with it stored either way, and
+    /// some nested-KVM hosts store it forced clear no matter what was
+    /// set (see `code32`).
     pub fn matches(&self, o: &KvmSegment) -> bool {
         self.base == o.base
             && self.limit == o.limit
@@ -196,28 +201,30 @@ impl KvmSegment {
             && self.db == o.db
             && self.s == o.s
             && self.l == o.l
-            && self.g == o.g
             && self.avl == o.avl
             && self.unusable == o.unusable
     }
 
-    /// Flat 32-bit code segment on the `__BOOT_CS` selector.
+    /// 32-bit boot-stage code segment on the `__BOOT_CS` selector.
     ///
     /// The selector MUST match the GDT layout planted in guest memory by
     /// `arch::boot::setup` (selector 0x10): the kernel never reloads CS
     /// before its own `lgdt`, so a stale selector points it at a null
     /// descriptor and the first exception triple-faults.
     ///
-    /// The limit/granularity pair is the industry-standard flat segment
-    /// (limit 0xFFFFF with granularity set = 4 GiB - 1 effective), and the
-    /// hypervisor setup verifies the KVM_SET_SREGS readback because nested
-    /// KVM under Hyper-V/EVMCS has been observed to store this state
-    /// corrupted on some runner hosts: the granularity bit stored clear
-    /// with a 0xFFFFF limit collapses CS to 1 MiB and faults the kernel
-    /// entry at 0x100000, while the bit stored clear with a larger limit
-    /// is rejected at VM-entry outright (KVM_EXIT_FAIL_ENTRY 0x80000021).
-    /// Only the standard pair, verified stored intact, enters reliably on
-    /// every observed host.
+    /// The limit/granularity pair is chosen for the flaky nested-KVM hosts
+    /// (runners under Hyper-V) that store these segments from KVM_SET_SREGS
+    /// with the granularity bit forced one way or the other - some hosts
+    /// always set it, others always clear it, regardless of what was
+    /// written. With a 0xFFFFF limit the pair is valid under BOTH stored
+    /// outcomes: granularity set gives the standard flat 4 GiB - 1 segment,
+    /// granularity clear gives a 1 MiB segment. The vCPU therefore starts
+    /// at the boot trampoline inside the first 1 MiB (see
+    /// `consts::BOOT_TRAMPOLINE_ADDR`), which upgrades to the 4 GiB guest
+    /// GDT descriptors and far-jumps to the kernel entry - guest-executed
+    /// segment loads bypass the corruptible KVM_SET_SREGS path. A larger
+    /// limit is not safe: with the bit stored clear it is rejected at
+    /// VM-entry outright (KVM_EXIT_FAIL_ENTRY 0x80000021).
     pub fn code32() -> KvmSegment {
         KvmSegment {
             base: 0,
@@ -229,15 +236,15 @@ impl KvmSegment {
             db: 1,
             s: 1,
             l: 0,
-            g: 1,
+            g: 0,
             avl: 0,
             unusable: 0,
             padding: 0,
         }
     }
 
-    /// Flat 32-bit data segment on the `__BOOT_DS` selector (0x18). See
-    /// `code32` for the standard flat-segment rationale.
+    /// 32-bit boot-stage data segment on the `__BOOT_DS` selector (0x18).
+    /// See `code32` for the flip-safe limit/granularity rationale.
     pub fn data32() -> KvmSegment {
         KvmSegment {
             base: 0,
@@ -249,7 +256,7 @@ impl KvmSegment {
             db: 1,
             s: 1,
             l: 0,
-            g: 1,
+            g: 0,
             avl: 0,
             unusable: 0,
             padding: 0,
