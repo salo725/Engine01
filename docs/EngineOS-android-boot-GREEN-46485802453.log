@@ -1,0 +1,1415 @@
+﻿2026-11-30T18:40:58.6401758Z Current runner version: '2.338.2'
+2026-11-30T18:40:58.6424555Z ##[group]Runner Image Provisioner
+2026-11-30T18:40:58.6425319Z Hosted Compute Agent
+2026-11-30T18:40:58.6425909Z Version: 20261111.635
+2026-11-30T18:40:58.6426412Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T18:40:58.6427060Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T18:40:58.6427603Z Worker ID: {697e56b6-054a-4cbb-b84e-8703c60154df}
+2026-11-30T18:40:58.6428187Z Region: westus3
+2026-11-30T18:40:58.6428670Z Cloud: Azure
+2026-11-30T18:40:58.6429104Z ##[endgroup]
+2026-11-30T18:40:58.6430265Z ##[group]Operating System
+2026-11-30T18:40:58.6430891Z Ubuntu
+2026-11-30T18:40:58.6431305Z 26.04.1
+2026-11-30T18:40:58.6431818Z LTS
+2026-11-30T18:40:58.6432268Z ##[endgroup]
+2026-11-30T18:40:58.6432742Z ##[group]Runner Image
+2026-11-30T18:40:58.6433259Z Image: ubuntu-26.04
+2026-11-30T18:40:58.6434063Z Version: 20261122.9.1
+2026-11-30T18:40:58.6435195Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261122.9/images/ubuntu/Ubuntu2604-Readme.md
+2026-11-30T18:40:58.6436456Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261122.9
+2026-11-30T18:40:58.6437221Z ##[endgroup]
+2026-11-30T18:40:58.6438267Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T18:40:58.6439897Z Contents: read
+2026-11-30T18:40:58.6440353Z Metadata: read
+2026-11-30T18:40:58.6440922Z Packages: read
+2026-11-30T18:40:58.6441372Z ##[endgroup]
+2026-11-30T18:40:58.6443245Z Secret source: Actions
+2026-11-30T18:40:58.6444392Z Cache mode: write
+2026-11-30T18:40:58.6445108Z Prepare workflow directory
+2026-11-30T18:40:58.6723220Z Prepare all required actions
+2026-11-30T18:40:58.6782218Z Getting action download info
+2026-11-30T18:40:59.0505071Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-11-30T18:40:59.1374685Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-11-30T18:40:59.9403004Z Download action repository 'dtolnay/rust-toolchain@stable' (SHA:39008827e6b4319a349e9a42dfc90579dd25f1ca)
+2026-11-30T18:41:00.1817901Z Download action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+2026-11-30T18:41:00.8728613Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-11-30T18:41:01.4644419Z Complete job name: Android boot test (EngineOS through Engine01)
+2026-11-30T18:41:01.5311822Z ##[group]Run actions/checkout@v4
+2026-11-30T18:41:01.5312456Z with:
+2026-11-30T18:41:01.5312765Z   repository: salo725/Engine01
+2026-11-30T18:41:01.5315228Z   token: ***
+2026-11-30T18:41:01.5315546Z   ssh-strict: true
+2026-11-30T18:41:01.5315918Z   ssh-user: git
+2026-11-30T18:41:01.5316231Z   persist-credentials: true
+2026-11-30T18:41:01.5316543Z   clean: true
+2026-11-30T18:41:01.5316917Z   sparse-checkout-cone-mode: true
+2026-11-30T18:41:01.5317335Z   fetch-depth: 1
+2026-11-30T18:41:01.5317664Z   fetch-tags: false
+2026-11-30T18:41:01.5317972Z   show-progress: true
+2026-11-30T18:41:01.5318282Z   lfs: false
+2026-11-30T18:41:01.5318652Z   submodules: false
+2026-11-30T18:41:01.5318957Z   set-safe-directory: true
+2026-11-30T18:41:01.5319308Z   allow-unsafe-pr-checkout: false
+2026-11-30T18:41:01.5319911Z ##[endgroup]
+2026-11-30T18:41:02.1654233Z Syncing repository: salo725/Engine01
+2026-11-30T18:41:02.1655944Z ##[group]Getting Git version info
+2026-11-30T18:41:02.1656586Z Working directory is '/home/runner/work/Engine01/Engine01'
+2026-11-30T18:41:02.1657434Z [command]/usr/bin/git version
+2026-11-30T18:41:02.1657834Z git version 2.56.1
+2026-11-30T18:41:02.1671211Z ##[endgroup]
+2026-11-30T18:41:02.1685041Z Temporarily overriding HOME='/home/runner/work/_temp/a1096731-398f-40be-aca8-c8db1f968d2e' before making global git config changes
+2026-11-30T18:41:02.1686334Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T18:41:02.1689577Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Engine01/Engine01
+2026-11-30T18:41:02.3919901Z Deleting the contents of '/home/runner/work/Engine01/Engine01'
+2026-11-30T18:41:02.3923496Z ##[group]Initializing the repository
+2026-11-30T18:41:02.3934709Z [command]/usr/bin/git init /home/runner/work/Engine01/Engine01
+2026-11-30T18:41:02.4017773Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-11-30T18:41:02.4018898Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-11-30T18:41:02.4019764Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-11-30T18:41:02.4020504Z hint: call:
+2026-11-30T18:41:02.4020809Z hint:
+2026-11-30T18:41:02.4021220Z hint: 	git config --global init.defaultBranch <name>
+2026-11-30T18:41:02.4021679Z hint:
+2026-11-30T18:41:02.4022107Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-11-30T18:41:02.4022785Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-11-30T18:41:02.4023455Z hint:
+2026-11-30T18:41:02.4023778Z hint: 	git branch -m <name>
+2026-11-30T18:41:02.4024061Z hint:
+2026-11-30T18:41:02.4024361Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-11-30T18:41:02.4025920Z Initialized empty Git repository in /home/runner/work/Engine01/Engine01/.git/
+2026-11-30T18:41:02.4036729Z [command]/usr/bin/git remote add origin https://github.com/salo725/Engine01
+2026-11-30T18:41:02.4081456Z ##[endgroup]
+2026-11-30T18:41:02.4081984Z ##[group]Disabling automatic garbage collection
+2026-11-30T18:41:02.4085627Z [command]/usr/bin/git config --local gc.auto 0
+2026-11-30T18:41:02.5393257Z ##[endgroup]
+2026-11-30T18:41:02.5393995Z ##[group]Setting up auth
+2026-11-30T18:41:02.5400378Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T18:41:02.5436547Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T18:41:02.5798684Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T18:41:02.5822163Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T18:41:02.6075849Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T18:41:02.6107376Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T18:41:02.6359832Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-11-30T18:41:02.6397559Z ##[endgroup]
+2026-11-30T18:41:02.6398299Z ##[group]Fetching the repository
+2026-11-30T18:41:02.6406603Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +7fcf7450c15a44631f6495eb2ce2d64643ebcb16:refs/remotes/origin/main
+2026-11-30T18:41:03.5240305Z From https://github.com/salo725/Engine01
+2026-11-30T18:41:03.5240789Z  * [new ref]         7fcf7450c15a44631f6495eb2ce2d64643ebcb16 -> origin/main
+2026-11-30T18:41:03.5244774Z ##[endgroup]
+2026-11-30T18:41:03.5245506Z ##[group]Determining the checkout info
+2026-11-30T18:41:03.5247275Z ##[endgroup]
+2026-11-30T18:41:03.5252729Z [command]/usr/bin/git sparse-checkout disable
+2026-11-30T18:41:03.6483103Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-11-30T18:41:03.6514692Z ##[group]Checking out the ref
+2026-11-30T18:41:03.6518592Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-11-30T18:41:03.6659911Z Switched to a new branch 'main'
+2026-11-30T18:41:03.6666454Z branch 'main' set up to track 'origin/main'.
+2026-11-30T18:41:03.6670267Z ##[endgroup]
+2026-11-30T18:41:03.6709666Z [command]/usr/bin/git log -1 --format=%H
+2026-11-30T18:41:03.6731318Z 7fcf7450c15a44631f6495eb2ce2d64643ebcb16
+2026-11-30T18:41:03.6942244Z ##[group]Run Swatinem/rust-cache@v2
+2026-11-30T18:41:03.6942539Z with:
+2026-11-30T18:41:03.6942714Z   prefix-key: v0-rust
+2026-11-30T18:41:03.6942906Z   add-job-id-key: true
+2026-11-30T18:41:03.6943107Z   add-rust-environment-hash-key: true
+2026-11-30T18:41:03.6943503Z   cache-targets: true
+2026-11-30T18:41:03.6943689Z   cache-all-crates: false
+2026-11-30T18:41:03.6943888Z   cache-workspace-crates: false
+2026-11-30T18:41:03.6944086Z   save-if: true
+2026-11-30T18:41:03.6944258Z   cache-provider: github
+2026-11-30T18:41:03.6944442Z   cache-bin: true
+2026-11-30T18:41:03.6944625Z   lookup-only: false
+2026-11-30T18:41:03.6944796Z   cmd-format: {0}
+2026-11-30T18:41:03.6944963Z ##[endgroup]
+2026-11-30T18:41:12.5858398Z ##[group]Cache Configuration
+2026-11-30T18:41:12.5858963Z Cache Provider:
+2026-11-30T18:41:12.5859294Z     github
+2026-11-30T18:41:12.5859536Z Workspaces:
+2026-11-30T18:41:12.5859797Z     /home/runner/work/Engine01/Engine01
+2026-11-30T18:41:12.5860122Z Cache Paths:
+2026-11-30T18:41:12.5860498Z     /home/runner/.cargo/bin
+2026-11-30T18:41:12.5860822Z     /home/runner/.cargo/.crates.toml
+2026-11-30T18:41:12.5861173Z     /home/runner/.cargo/.crates2.json
+2026-11-30T18:41:12.5861519Z     /home/runner/.cargo/registry
+2026-11-30T18:41:12.5861807Z     /home/runner/.cargo/git
+2026-11-30T18:41:12.5862122Z     /home/runner/work/Engine01/Engine01/target
+2026-11-30T18:41:12.5862489Z Restore Key:
+2026-11-30T18:41:12.5864088Z     v0-rust-boot-Linux-x64-30e4717d
+2026-11-30T18:41:12.5864897Z Cache Key:
+2026-11-30T18:41:12.5865463Z     v0-rust-boot-Linux-x64-30e4717d-c3402c0b
+2026-11-30T18:41:12.5866111Z .. Prefix:
+2026-11-30T18:41:12.5866703Z   - v0-rust-boot-Linux-x64
+2026-11-30T18:41:12.5867276Z .. Environment considered:
+2026-11-30T18:41:12.5867813Z   - Rust Versions:
+2026-11-30T18:41:12.5868499Z     - 1.100.0 x86_64-unknown-linux-gnu 0ef1bc386059596dada8fb65b50425aab2ea637a
+2026-11-30T18:41:12.5869392Z     - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+2026-11-30T18:41:12.5870152Z   - CARGO_INCREMENTAL
+2026-11-30T18:41:12.5870685Z .. Lockfiles considered:
+2026-11-30T18:41:12.5871258Z   - /home/runner/work/Engine01/Engine01/Cargo.lock
+2026-11-30T18:41:12.5872045Z   - /home/runner/work/Engine01/Engine01/crates/engine-bridge/Cargo.toml
+2026-11-30T18:41:12.5872885Z   - /home/runner/work/Engine01/Engine01/crates/engine-cli/Cargo.toml
+2026-11-30T18:41:12.5873910Z   - /home/runner/work/Engine01/Engine01/crates/engine-core/Cargo.toml
+2026-11-30T18:41:12.5874761Z   - /home/runner/work/Engine01/Engine01/crates/engine-image/Cargo.toml
+2026-11-30T18:41:12.5875610Z   - /home/runner/work/Engine01/Engine01/crates/engine-keymap/Cargo.toml
+2026-11-30T18:41:12.5876465Z   - /home/runner/work/Engine01/Engine01/crates/engine-ui/Cargo.toml
+2026-11-30T18:41:12.5877312Z   - /home/runner/work/Engine01/Engine01/crates/enginehelper/Cargo.toml
+2026-11-30T18:41:12.5878115Z   - /home/runner/work/Engine01/Engine01/rust-toolchain.toml
+2026-11-30T18:41:12.5879285Z ##[endgroup]
+2026-11-30T18:41:12.5879834Z 
+2026-11-30T18:41:12.5880192Z ... Restoring cache ...
+2026-11-30T18:41:12.7960527Z No cache found.
+2026-11-30T18:41:12.8176156Z ##[group]Run dtolnay/rust-toolchain@stable
+2026-11-30T18:41:12.8176417Z with:
+2026-11-30T18:41:12.8176584Z   toolchain: stable
+2026-11-30T18:41:12.8176751Z env:
+2026-11-30T18:41:12.8176909Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:12.8177100Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:12.8177274Z ##[endgroup]
+2026-11-30T18:41:12.8235873Z ##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+2026-11-30T18:41:12.8280039Z ##[group]Run if [[ -z $toolchain ]]; then
+2026-11-30T18:41:12.8280376Z [36;1mif [[ -z $toolchain ]]; then[0m
+2026-11-30T18:41:12.8280817Z [36;1m  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070[0m
+2026-11-30T18:41:12.8281274Z [36;1m  echo "'toolchain' is a required input" >&2[0m
+2026-11-30T18:41:12.8281516Z [36;1m  exit 1[0m
+2026-11-30T18:41:12.8281785Z [36;1melif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then[0m
+2026-11-30T18:41:12.8282404Z [36;1m  if [[ Linux == macOS ]]; then[0m
+2026-11-30T18:41:12.8282844Z [36;1m    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT[0m
+2026-11-30T18:41:12.8283252Z [36;1m  else[0m
+2026-11-30T18:41:12.8283699Z [36;1m    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT[0m
+2026-11-30T18:41:12.8284053Z [36;1m  fi[0m
+2026-11-30T18:41:12.8284297Z [36;1melif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then[0m
+2026-11-30T18:41:12.8284709Z [36;1m  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT[0m
+2026-11-30T18:41:12.8285062Z [36;1melif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then[0m
+2026-11-30T18:41:12.8285461Z [36;1m  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT[0m
+2026-11-30T18:41:12.8285840Z [36;1melse[0m
+2026-11-30T18:41:12.8286008Z [36;1m  delimiter=EOF[0m
+2026-11-30T18:41:12.8286255Z [36;1m  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done[0m
+2026-11-30T18:41:12.8286650Z [36;1m  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT[0m
+2026-11-30T18:41:12.8286982Z [36;1mfi[0m
+2026-11-30T18:41:12.8318429Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:12.8318718Z env:
+2026-11-30T18:41:12.8318887Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:12.8319082Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:12.8319263Z   toolchain: stable
+2026-11-30T18:41:12.8319432Z ##[endgroup]
+2026-11-30T18:41:12.8408501Z ##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=17]
+2026-11-30T18:41:12.8412164Z ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+2026-11-30T18:41:12.8436844Z ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+2026-11-30T18:41:12.8437271Z [36;1mecho CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV[0m
+2026-11-30T18:41:12.8461974Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:12.8462241Z env:
+2026-11-30T18:41:12.8462409Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:12.8462599Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:12.8462779Z ##[endgroup]
+2026-11-30T18:41:12.8509127Z ##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=9]
+2026-11-30T18:41:12.8510830Z ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+2026-11-30T18:41:12.8530002Z ##[group]Run if ! command -v rustup &>/dev/null; then
+2026-11-30T18:41:12.8530301Z [36;1mif ! command -v rustup &>/dev/null; then[0m
+2026-11-30T18:41:12.8530883Z [36;1m  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y[0m
+2026-11-30T18:41:12.8531436Z [36;1m  echo "$CARGO_HOME/bin" >> $GITHUB_PATH[0m
+2026-11-30T18:41:12.8531822Z [36;1mfi[0m
+2026-11-30T18:41:12.8556129Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:12.8556404Z env:
+2026-11-30T18:41:12.8556575Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:12.8556773Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:12.8556962Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:12.8579289Z ##[endgroup]
+2026-11-30T18:41:12.8626481Z ##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=11]
+2026-11-30T18:41:12.8628162Z ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+2026-11-30T18:41:12.8633694Z ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-11-30T18:41:12.8645350Z ##[start-action display=rustup toolchain install stable;id=__dtolnay_rust-toolchain.__run_4]
+2026-11-30T18:41:12.8659894Z ##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+2026-11-30T18:41:12.8660441Z [36;1mset -f  # split targets and components on commas and whitespace, without glob expansion[0m
+2026-11-30T18:41:12.8660784Z [36;1mflags=()[0m
+2026-11-30T18:41:12.8661017Z [36;1mfor t in ${targets//,/ }; do flags+=(--target "$t"); done[0m
+2026-11-30T18:41:12.8661361Z [36;1mfor c in ${components//,/ }; do flags+=(--component "$c"); done[0m
+2026-11-30T18:41:12.8661756Z [36;1mif [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi[0m
+2026-11-30T18:41:12.8662083Z [36;1mlog=$(mktemp)[0m
+2026-11-30T18:41:12.8662277Z [36;1mtrap 'rm -f "$log"' EXIT[0m
+2026-11-30T18:41:12.8662489Z [36;1mfor attempt in 1 2 3 4 5; do[0m
+2026-11-30T18:41:12.8662946Z [36;1m  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then[0m
+2026-11-30T18:41:12.8663603Z [36;1m    break[0m
+2026-11-30T18:41:12.8663810Z [36;1m  else[0m
+2026-11-30T18:41:12.8663981Z [36;1m    status=$?[0m
+2026-11-30T18:41:12.8664159Z [36;1m  fi[0m
+2026-11-30T18:41:12.8664400Z [36;1m  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \[0m
+2026-11-30T18:41:12.8664829Z [36;1m      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then[0m
+2026-11-30T18:41:12.8665190Z [36;1m    exit "$status"[0m
+2026-11-30T18:41:12.8665391Z [36;1m  fi[0m
+2026-11-30T18:41:12.8665677Z [36;1m  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2[0m
+2026-11-30T18:41:12.8666008Z [36;1m  sleep 30[0m
+2026-11-30T18:41:12.8666191Z [36;1mdone[0m
+2026-11-30T18:41:12.8690967Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:12.8691253Z env:
+2026-11-30T18:41:12.8691422Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:12.8691613Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:12.8691803Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:12.8692011Z   toolchain: stable
+2026-11-30T18:41:12.8692174Z   targets: 
+2026-11-30T18:41:12.8692331Z   components: 
+2026-11-30T18:41:12.8692510Z   RUSTUP_PERMIT_COPY_RENAME: 1
+2026-11-30T18:41:12.8692711Z ##[endgroup]
+2026-11-30T18:41:12.9355212Z info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+2026-11-30T18:41:13.2614348Z info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+2026-11-30T18:41:13.2774361Z info: removing previous version of component rustfmt
+2026-11-30T18:41:13.2838848Z info: removing previous version of component clippy
+2026-11-30T18:41:13.2846795Z info: removing previous version of component cargo
+2026-11-30T18:41:13.2911622Z info: removing previous version of component rust-std
+2026-11-30T18:41:13.2983137Z info: removing previous version of component rustc
+2026-11-30T18:41:13.3017991Z info: downloading 5 components
+2026-11-30T18:41:20.6875969Z 
+2026-11-30T18:41:20.6938598Z   stable-x86_64-unknown-linux-gnu updated - rustc 1.100.1 (20ddd0171 2026-11-25) (from rustc 1.100.0 (0ef1bc386 2026-11-09))
+2026-11-30T18:41:20.6939028Z 
+2026-11-30T18:41:20.7152425Z ##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=7850]
+2026-11-30T18:41:20.7158834Z ##[start-action display=rustup default stable;id=__dtolnay_rust-toolchain.__run_5]
+2026-11-30T18:41:20.7173025Z ##[group]Run rustup default "$toolchain" --force-non-host
+2026-11-30T18:41:20.7173546Z [36;1mrustup default "$toolchain" --force-non-host[0m
+2026-11-30T18:41:20.7202127Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.7202394Z env:
+2026-11-30T18:41:20.7202557Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.7202751Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.7202948Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.7203142Z   toolchain: stable
+2026-11-30T18:41:20.7203306Z ##[endgroup]
+2026-11-30T18:41:20.7284974Z info: using existing install for stable-x86_64-unknown-linux-gnu
+2026-11-30T18:41:20.7290875Z info: default toolchain set to stable-x86_64-unknown-linux-gnu
+2026-11-30T18:41:20.7291431Z 
+2026-11-30T18:41:20.7348269Z   stable-x86_64-unknown-linux-gnu unchanged - rustc 1.100.1 (20ddd0171 2026-11-25)
+2026-11-30T18:41:20.7348558Z 
+2026-11-30T18:41:20.7349972Z info: note that the toolchain '1.100.1-x86_64-unknown-linux-gnu' is currently in use (overridden by '/home/runner/work/Engine01/Engine01/rust-toolchain.toml')
+2026-11-30T18:41:20.7363631Z ##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=20]
+2026-11-30T18:41:20.7366629Z ##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+2026-11-30T18:41:20.7380864Z ##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+2026-11-30T18:41:20.7381522Z [36;1mDATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')[0m
+2026-11-30T18:41:20.7382050Z [36;1mHASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')[0m
+2026-11-30T18:41:20.7382470Z [36;1mecho "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT[0m
+2026-11-30T18:41:20.7409352Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.7409628Z env:
+2026-11-30T18:41:20.7409799Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.7409991Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.7410175Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.7410375Z   toolchain: stable
+2026-11-30T18:41:20.7410540Z ##[endgroup]
+2026-11-30T18:41:20.7690877Z ##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=32]
+2026-11-30T18:41:20.7693066Z ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+2026-11-30T18:41:20.7711540Z ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+2026-11-30T18:41:20.7711834Z [36;1mif [ -z "${CARGO_INCREMENTAL+set}" ]; then[0m
+2026-11-30T18:41:20.7712122Z [36;1m  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV[0m
+2026-11-30T18:41:20.7712359Z [36;1mfi[0m
+2026-11-30T18:41:20.7740778Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.7741069Z env:
+2026-11-30T18:41:20.7741234Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.7741425Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.7741699Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.7741906Z ##[endgroup]
+2026-11-30T18:41:20.7787786Z ##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=9]
+2026-11-30T18:41:20.7789471Z ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+2026-11-30T18:41:20.7802767Z ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+2026-11-30T18:41:20.7803051Z [36;1mif [ -z "${CARGO_TERM_COLOR+set}" ]; then[0m
+2026-11-30T18:41:20.7803321Z [36;1m  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV[0m
+2026-11-30T18:41:20.7803807Z [36;1mfi[0m
+2026-11-30T18:41:20.7828125Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.7828421Z env:
+2026-11-30T18:41:20.7828744Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.7828944Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.7829132Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.7829330Z ##[endgroup]
+2026-11-30T18:41:20.7874740Z ##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=8]
+2026-11-30T18:41:20.7877227Z ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+2026-11-30T18:41:20.7890892Z ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+2026-11-30T18:41:20.7891285Z [36;1m# implemented in 1.66, stabilized in 1.68, made default in 1.70[0m
+2026-11-30T18:41:20.7891832Z [36;1mif [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then[0m
+2026-11-30T18:41:20.7892388Z [36;1m  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then[0m
+2026-11-30T18:41:20.7893033Z [36;1m    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true[0m
+2026-11-30T18:41:20.7893628Z [36;1m    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV[0m
+2026-11-30T18:41:20.7894029Z [36;1m  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then[0m
+2026-11-30T18:41:20.7894480Z [36;1m    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true[0m
+2026-11-30T18:41:20.7894871Z [36;1m    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV[0m
+2026-11-30T18:41:20.7895140Z [36;1m  fi[0m
+2026-11-30T18:41:20.7895301Z [36;1mfi[0m
+2026-11-30T18:41:20.7919454Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.7919710Z env:
+2026-11-30T18:41:20.7919874Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.7920060Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.7920250Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.7920464Z   CARGO_TERM_COLOR: always
+2026-11-30T18:41:20.7920644Z   toolchain: stable
+2026-11-30T18:41:20.7920813Z ##[endgroup]
+2026-11-30T18:41:20.8159813Z ##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=28]
+2026-11-30T18:41:20.8163076Z ##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+2026-11-30T18:41:20.9443646Z ##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+2026-11-30T18:41:20.9444252Z [36;1m# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation[0m
+2026-11-30T18:41:20.9444747Z [36;1mif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then[0m
+2026-11-30T18:41:20.9445126Z [36;1m  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV[0m
+2026-11-30T18:41:20.9445377Z [36;1mfi[0m
+2026-11-30T18:41:20.9474010Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.9474293Z env:
+2026-11-30T18:41:20.9474454Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.9474649Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.9474837Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.9475042Z   CARGO_TERM_COLOR: always
+2026-11-30T18:41:20.9475222Z   toolchain: stable
+2026-11-30T18:41:20.9475395Z ##[endgroup]
+2026-11-30T18:41:20.9629195Z ##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=146]
+2026-11-30T18:41:20.9632786Z ##[start-action display=rustc +stable --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+2026-11-30T18:41:20.9647841Z ##[group]Run rustc +"$toolchain" --version --verbose
+2026-11-30T18:41:20.9648139Z [36;1mrustc +"$toolchain" --version --verbose[0m
+2026-11-30T18:41:20.9674921Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-30T18:41:20.9675199Z env:
+2026-11-30T18:41:20.9675365Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.9675559Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.9675773Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.9675988Z   CARGO_TERM_COLOR: always
+2026-11-30T18:41:20.9676328Z   toolchain: stable
+2026-11-30T18:41:20.9676503Z ##[endgroup]
+2026-11-30T18:41:20.9807976Z rustc 1.100.1 (20ddd0171 2026-11-25)
+2026-11-30T18:41:20.9809072Z binary: rustc
+2026-11-30T18:41:20.9809856Z commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+2026-11-30T18:41:20.9810327Z commit-date: 2026-11-25
+2026-11-30T18:41:20.9810652Z host: x86_64-unknown-linux-gnu
+2026-11-30T18:41:20.9811000Z release: 1.100.1
+2026-11-30T18:41:20.9811347Z LLVM version: 23.1.5
+2026-11-30T18:41:20.9826838Z ##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=19]
+2026-11-30T18:41:20.9885984Z ##[group]Run ls -la /dev/kvm
+2026-11-30T18:41:20.9886235Z [36;1mls -la /dev/kvm[0m
+2026-11-30T18:41:20.9886504Z [36;1m# GitHub runners ship /dev/kvm as 0660 root:kvm; grant access so[0m
+2026-11-30T18:41:20.9886854Z [36;1m# the engine can use it (desktop users: join the kvm group).[0m
+2026-11-30T18:41:20.9887317Z [36;1msudo chmod 666 /dev/kvm || true[0m
+2026-11-30T18:41:20.9915753Z shell: /usr/bin/bash -e {0}
+2026-11-30T18:41:20.9915961Z env:
+2026-11-30T18:41:20.9916141Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:20.9916334Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:20.9916518Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:20.9916723Z   CARGO_TERM_COLOR: always
+2026-11-30T18:41:20.9916909Z ##[endgroup]
+2026-11-30T18:41:20.9990184Z crw-rw---- 1 root kvm 10, 232 Nov 30 18:39 /dev/kvm
+2026-11-30T18:41:21.0098573Z ##[group]Run cargo build --release -p engine-cli --features engine-core/kvm
+2026-11-30T18:41:21.0098990Z [36;1mcargo build --release -p engine-cli --features engine-core/kvm[0m
+2026-11-30T18:41:21.0125469Z shell: /usr/bin/bash -e {0}
+2026-11-30T18:41:21.0125675Z env:
+2026-11-30T18:41:21.0125835Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:21.0126037Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:21.0126224Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:21.0126427Z   CARGO_TERM_COLOR: always
+2026-11-30T18:41:21.0126629Z ##[endgroup]
+2026-11-30T18:41:21.0631641Z [1m[92m    Updating[0m crates.io index
+2026-11-30T18:41:21.6315773Z [1m[92m Downloading[0m crates ...
+2026-11-30T18:41:21.6690723Z [1m[92m  Downloaded[0m digest v0.10.7
+2026-11-30T18:41:21.6706403Z [1m[92m  Downloaded[0m zerofrom-derive v0.1.8
+2026-11-30T18:41:21.6715063Z [1m[92m  Downloaded[0m colorchoice v1.0.5
+2026-11-30T18:41:21.6722636Z [1m[92m  Downloaded[0m adler2 v2.0.1
+2026-11-30T18:41:21.6737672Z [1m[92m  Downloaded[0m anstyle-query v1.1.5
+2026-11-30T18:41:21.6746773Z [1m[92m  Downloaded[0m cpufeatures v0.2.17
+2026-11-30T18:41:21.6756915Z [1m[92m  Downloaded[0m errno v0.3.15
+2026-11-30T18:41:21.6771245Z [1m[92m  Downloaded[0m anstyle-parse v1.0.0
+2026-11-30T18:41:21.6787933Z [1m[92m  Downloaded[0m cc v1.12.0
+2026-11-30T18:41:21.6842116Z [1m[92m  Downloaded[0m base64 v0.22.1
+2026-11-30T18:41:21.6888280Z [1m[92m  Downloaded[0m block-buffer v0.10.4
+2026-11-30T18:41:21.6897078Z [1m[92m  Downloaded[0m anstream v1.0.0
+2026-11-30T18:41:21.6915672Z [1m[92m  Downloaded[0m bitflags v2.13.2
+2026-11-30T18:41:21.6954978Z [1m[92m  Downloaded[0m clap_builder v4.6.10
+2026-11-30T18:41:21.7007046Z [1m[92m  Downloaded[0m clap_derive v4.6.9
+2026-11-30T18:41:21.7024046Z [1m[92m  Downloaded[0m filetime v0.2.30
+2026-11-30T18:41:21.7038220Z [1m[92m  Downloaded[0m clap_lex v1.1.2
+2026-11-30T18:41:21.7046369Z [1m[92m  Downloaded[0m flate2 v1.1.11
+2026-11-30T18:41:21.7089197Z [1m[92m  Downloaded[0m clap v4.6.10
+2026-11-30T18:41:21.7180180Z [1m[92m  Downloaded[0m displaydoc v0.2.7
+2026-11-30T18:41:21.7195103Z [1m[92m  Downloaded[0m icu_collections v2.4.0
+2026-11-30T18:41:21.7258234Z [1m[92m  Downloaded[0m crypto-common v0.1.7
+2026-11-30T18:41:21.7268146Z [1m[92m  Downloaded[0m crc32fast v1.5.6
+2026-11-30T18:41:21.7291064Z [1m[92m  Downloaded[0m rustls v0.23.46
+2026-11-30T18:41:21.7403938Z [1m[92m  Downloaded[0m is_terminal_polyfill v1.70.2
+2026-11-30T18:41:21.7410816Z [1m[92m  Downloaded[0m cfg-if v1.0.5
+2026-11-30T18:41:21.7420462Z [1m[92m  Downloaded[0m serde_json v1.0.154
+2026-11-30T18:41:21.7477452Z [1m[92m  Downloaded[0m writeable v0.6.4
+2026-11-30T18:41:21.7492970Z [1m[92m  Downloaded[0m find-msvc-tools v0.1.16
+2026-11-30T18:41:21.7505784Z [1m[92m  Downloaded[0m tar v0.4.46
+2026-11-30T18:41:21.7527792Z [1m[92m  Downloaded[0m icu_properties v2.4.0
+2026-11-30T18:41:21.7556605Z [1m[92m  Downloaded[0m icu_normalizer_data v2.4.0
+2026-11-30T18:41:21.7572954Z [1m[92m  Downloaded[0m stable_deref_trait v1.2.1
+2026-11-30T18:41:21.7579445Z [1m[92m  Downloaded[0m serde_derive v1.0.229
+2026-11-30T18:41:21.7602532Z [1m[92m  Downloaded[0m strsim v0.11.1
+2026-11-30T18:41:21.7612208Z [1m[92m  Downloaded[0m subtle v2.6.1
+2026-11-30T18:41:21.7620945Z [1m[92m  Downloaded[0m anstyle v1.0.14
+2026-11-30T18:41:21.7631666Z [1m[92m  Downloaded[0m shlex v2.0.1
+2026-11-30T18:41:21.7641380Z [1m[92m  Downloaded[0m synstructure v0.14.0
+2026-11-30T18:41:21.7649006Z [1m[92m  Downloaded[0m potential_utf v0.1.6
+2026-11-30T18:41:21.7656924Z [1m[92m  Downloaded[0m memchr v2.8.3
+2026-11-30T18:41:21.7699182Z [1m[92m  Downloaded[0m rustls-webpki v0.103.17
+2026-11-30T18:41:21.7726947Z [1m[92m  Downloaded[0m zerofrom v0.1.8
+2026-11-30T18:41:21.7733787Z [1m[92m  Downloaded[0m quote v1.0.47
+2026-11-30T18:41:21.7753789Z [1m[92m  Downloaded[0m yoke-derive v0.8.4
+2026-11-30T18:41:21.7761993Z [1m[92m  Downloaded[0m version_check v0.9.5
+2026-11-30T18:41:21.7771509Z [1m[92m  Downloaded[0m idna_adapter v1.2.2
+2026-11-30T18:41:21.7777974Z [1m[92m  Downloaded[0m simd-adler32 v0.3.10
+2026-11-30T18:41:21.7791507Z [1m[92m  Downloaded[0m utf8_iter v1.1.0
+2026-11-30T18:41:21.7801305Z [1m[92m  Downloaded[0m webpki-roots v0.26.11
+2026-11-30T18:41:21.7810294Z [1m[92m  Downloaded[0m form_urlencoded v1.2.3
+2026-11-30T18:41:21.7816219Z [1m[92m  Downloaded[0m generic-array v0.14.7
+2026-11-30T18:41:21.7826336Z [1m[92m  Downloaded[0m unicode-ident v1.0.27
+2026-11-30T18:41:21.7846926Z [1m[92m  Downloaded[0m litemap v0.8.3
+2026-11-30T18:41:21.7863761Z [1m[92m  Downloaded[0m xattr v1.7.0
+2026-11-30T18:41:21.7873693Z [1m[92m  Downloaded[0m itoa v1.0.19
+2026-11-30T18:41:21.7884405Z [1m[92m  Downloaded[0m utf8parse v0.2.2
+2026-11-30T18:41:21.7891424Z [1m[92m  Downloaded[0m heck v0.5.0
+2026-11-30T18:41:21.7900706Z [1m[92m  Downloaded[0m percent-encoding v2.3.2
+2026-11-30T18:41:21.7906986Z [1m[92m  Downloaded[0m untrusted v0.9.0
+2026-11-30T18:41:21.7919040Z [1m[92m  Downloaded[0m zeroize v1.9.2
+2026-11-30T18:41:21.7931937Z [1m[92m  Downloaded[0m utf_types v1.0.0
+2026-11-30T18:41:21.7940888Z [1m[92m  Downloaded[0m once_cell v1.21.4
+2026-11-30T18:41:21.7959840Z [1m[92m  Downloaded[0m sha2 v0.10.9
+2026-11-30T18:41:21.7978614Z [1m[92m  Downloaded[0m tinystr v0.8.5
+2026-11-30T18:41:21.7993689Z [1m[92m  Downloaded[0m url v2.5.9
+2026-11-30T18:41:21.8014084Z [1m[92m  Downloaded[0m webpki-roots v1.0.12
+2026-11-30T18:41:21.8036953Z [1m[92m  Downloaded[0m yoke v0.8.4
+2026-11-30T18:41:21.8050706Z [1m[92m  Downloaded[0m zerovec-derive v0.11.7
+2026-11-30T18:41:21.8063722Z [1m[92m  Downloaded[0m zmij v1.0.23
+2026-11-30T18:41:21.8077506Z [1m[92m  Downloaded[0m proc-macro2 v1.0.107
+2026-11-30T18:41:21.8099983Z [1m[92m  Downloaded[0m smallvec v1.16.6
+2026-11-30T18:41:21.8111505Z [1m[92m  Downloaded[0m zerotrie v0.2.5
+2026-11-30T18:41:21.8143821Z [1m[92m  Downloaded[0m log v0.4.35
+2026-11-30T18:41:21.8163986Z [1m[92m  Downloaded[0m getrandom v0.2.17
+2026-11-30T18:41:21.8186652Z [1m[92m  Downloaded[0m rustls-pki-types v1.16.0
+2026-11-30T18:41:21.8206796Z [1m[92m  Downloaded[0m serde_core v1.0.229
+2026-11-30T18:41:21.8227976Z [1m[92m  Downloaded[0m icu_locale_core v2.4.0
+2026-11-30T18:41:21.8281103Z [1m[92m  Downloaded[0m miniz_oxide v0.9.1
+2026-11-30T18:41:21.8300780Z [1m[92m  Downloaded[0m icu_provider v2.4.0
+2026-11-30T18:41:21.8320989Z [1m[92m  Downloaded[0m serde v1.0.229
+2026-11-30T18:41:21.8347761Z [1m[92m  Downloaded[0m typenum v1.20.1
+2026-11-30T18:41:21.8374916Z [1m[92m  Downloaded[0m zerovec v0.11.9
+2026-11-30T18:41:21.8420797Z [1m[92m  Downloaded[0m ureq v2.12.1
+2026-11-30T18:41:21.8458661Z [1m[92m  Downloaded[0m zlib-rs v0.6.9
+2026-11-30T18:41:21.8501097Z [1m[92m  Downloaded[0m idna v1.1.0
+2026-11-30T18:41:21.8528879Z [1m[92m  Downloaded[0m icu_properties_data v2.4.0
+2026-11-30T18:41:21.8616341Z [1m[92m  Downloaded[0m syn v3.0.10
+2026-11-30T18:41:21.8700317Z [1m[92m  Downloaded[0m rustix v1.1.6
+2026-11-30T18:41:21.8910773Z [1m[92m  Downloaded[0m icu_normalizer v2.4.0
+2026-11-30T18:41:21.8989919Z [1m[92m  Downloaded[0m libc v0.2.191
+2026-11-30T18:41:21.9350439Z [1m[92m  Downloaded[0m ring v0.17.14
+2026-11-30T18:41:21.9676366Z [1m[92m  Downloaded[0m linux-raw-sys v0.12.1
+2026-11-30T18:41:22.0767216Z [1m[92m   Compiling[0m proc-macro2 v1.0.107
+2026-11-30T18:41:22.0767751Z [1m[92m   Compiling[0m unicode-ident v1.0.27
+2026-11-30T18:41:22.0768195Z [1m[92m   Compiling[0m quote v1.0.47
+2026-11-30T18:41:22.0768981Z [1m[92m   Compiling[0m stable_deref_trait v1.2.1
+2026-11-30T18:41:22.1185021Z [1m[92m   Compiling[0m cfg-if v1.0.5
+2026-11-30T18:41:22.1288807Z [1m[92m   Compiling[0m libc v0.2.191
+2026-11-30T18:41:22.1466474Z [1m[92m   Compiling[0m shlex v2.0.1
+2026-11-30T18:41:22.2251868Z [1m[92m   Compiling[0m utf_types v1.0.0
+2026-11-30T18:41:22.3124860Z [1m[92m   Compiling[0m litemap v0.8.3
+2026-11-30T18:41:22.3681741Z [1m[92m   Compiling[0m find-msvc-tools v0.1.16
+2026-11-30T18:41:22.4264752Z [1m[92m   Compiling[0m writeable v0.6.4
+2026-11-30T18:41:22.4925231Z [1m[92m   Compiling[0m cc v1.12.0
+2026-11-30T18:41:22.5944831Z [1m[92m   Compiling[0m utf8_iter v1.1.0
+2026-11-30T18:41:22.7896439Z [1m[92m   Compiling[0m version_check v0.9.5
+2026-11-30T18:41:22.8256877Z [1m[92m   Compiling[0m syn v3.0.10
+2026-11-30T18:41:22.9414764Z [1m[92m   Compiling[0m icu_normalizer_data v2.4.0
+2026-11-30T18:41:23.0204878Z [1m[92m   Compiling[0m icu_properties_data v2.4.0
+2026-11-30T18:41:23.1084772Z [1m[92m   Compiling[0m generic-array v0.14.7
+2026-11-30T18:41:23.1804820Z [1m[92m   Compiling[0m zeroize v1.9.2
+2026-11-30T18:41:23.2764911Z [1m[92m   Compiling[0m rustls-pki-types v1.16.0
+2026-11-30T18:41:23.4165145Z [1m[92m   Compiling[0m smallvec v1.16.6
+2026-11-30T18:41:23.5599352Z [1m[92m   Compiling[0m typenum v1.20.1
+2026-11-30T18:41:23.7275018Z [1m[92m   Compiling[0m serde_core v1.0.229
+2026-11-30T18:41:23.7584911Z [1m[92m   Compiling[0m ring v0.17.14
+2026-11-30T18:41:23.8834690Z [1m[92m   Compiling[0m getrandom v0.2.17
+2026-11-30T18:41:23.9825110Z [1m[92m   Compiling[0m rustix v1.1.6
+2026-11-30T18:41:24.1445648Z [1m[92m   Compiling[0m crc32fast v1.5.6
+2026-11-30T18:41:24.2534694Z [1m[92m   Compiling[0m untrusted v0.9.0
+2026-11-30T18:41:24.6324805Z [1m[92m   Compiling[0m zmij v1.0.23
+2026-11-30T18:41:24.7404936Z [1m[92m   Compiling[0m simd-adler32 v0.3.10
+2026-11-30T18:41:25.0114845Z [1m[92m   Compiling[0m rustls v0.23.46
+2026-11-30T18:41:25.0745302Z [1m[92m   Compiling[0m filetime v0.2.30
+2026-11-30T18:41:25.1764682Z [1m[92m   Compiling[0m linux-raw-sys v0.12.1
+2026-11-30T18:41:25.4515286Z [1m[92m   Compiling[0m percent-encoding v2.3.2
+2026-11-30T18:41:25.5655214Z [1m[92m   Compiling[0m serde v1.0.229
+2026-11-30T18:41:25.6934956Z [1m[92m   Compiling[0m synstructure v0.14.0
+2026-11-30T18:41:26.0604696Z [1m[92m   Compiling[0m utf8parse v0.2.2
+2026-11-30T18:41:26.1044716Z [1m[92m   Compiling[0m bitflags v2.13.2
+2026-11-30T18:41:26.3154372Z [1m[92m   Compiling[0m adler2 v2.0.1
+2026-11-30T18:41:26.3864896Z [1m[92m   Compiling[0m miniz_oxide v0.9.1
+2026-11-30T18:41:26.9055569Z [1m[92m   Compiling[0m zerofrom-derive v0.1.8
+2026-11-30T18:41:27.1455126Z [1m[92m   Compiling[0m yoke-derive v0.8.4
+2026-11-30T18:41:27.6714725Z [1m[92m   Compiling[0m zerofrom v0.1.8
+2026-11-30T18:41:27.7364654Z [1m[92m   Compiling[0m zerovec-derive v0.11.7
+2026-11-30T18:41:27.7964670Z [1m[92m   Compiling[0m yoke v0.8.4
+2026-11-30T18:41:27.9101985Z [1m[92m   Compiling[0m displaydoc v0.2.7
+2026-11-30T18:41:28.2095360Z [1m[92m   Compiling[0m serde_derive v1.0.229
+2026-11-30T18:41:28.3350445Z [1m[92m   Compiling[0m zerotrie v0.2.5
+2026-11-30T18:41:28.4382224Z [1m[92m   Compiling[0m zerovec v0.11.9
+2026-11-30T18:41:28.5724758Z [1m[92m   Compiling[0m anstyle-parse v1.0.0
+2026-11-30T18:41:28.7044867Z [1m[92m   Compiling[0m form_urlencoded v1.2.3
+2026-11-30T18:41:28.8394881Z [1m[92m   Compiling[0m crypto-common v0.1.7
+2026-11-30T18:41:28.8944824Z [1m[92m   Compiling[0m block-buffer v0.10.4
+2026-11-30T18:41:28.9225431Z [1m[92m   Compiling[0m tinystr v0.8.5
+2026-11-30T18:41:28.9555623Z [1m[92m   Compiling[0m potential_utf v0.1.6
+2026-11-30T18:41:29.0085053Z [1m[92m   Compiling[0m icu_collections v2.4.0
+2026-11-30T18:41:29.0283280Z [1m[92m   Compiling[0m icu_locale_core v2.4.0
+2026-11-30T18:41:29.5814899Z [1m[92m   Compiling[0m webpki-roots v1.0.12
+2026-11-30T18:41:29.6364650Z [1m[92m   Compiling[0m subtle v2.6.1
+2026-11-30T18:41:29.7045398Z [1m[92m   Compiling[0m log v0.4.35
+2026-11-30T18:41:29.8032495Z [1m[92m   Compiling[0m icu_provider v2.4.0
+2026-11-30T18:41:30.1194877Z [1m[92m   Compiling[0m icu_normalizer v2.4.0
+2026-11-30T18:41:30.3814866Z [1m[92m   Compiling[0m icu_properties v2.4.0
+2026-11-30T18:41:30.4904652Z [1m[92m   Compiling[0m colorchoice v1.0.5
+2026-11-30T18:41:30.5271194Z [1m[92m   Compiling[0m is_terminal_polyfill v1.70.2
+2026-11-30T18:41:30.5599633Z [1m[92m   Compiling[0m serde_json v1.0.154
+2026-11-30T18:41:30.6260317Z [1m[92m   Compiling[0m once_cell v1.21.4
+2026-11-30T18:41:30.6894428Z [1m[92m   Compiling[0m anstyle v1.0.14
+2026-11-30T18:41:30.7499140Z [1m[92m   Compiling[0m anstyle-query v1.1.5
+2026-11-30T18:41:30.8019044Z [1m[92m   Compiling[0m anstream v1.0.0
+2026-11-30T18:41:31.0225178Z [1m[92m   Compiling[0m webpki-roots v0.26.11
+2026-11-30T18:41:31.0439800Z [1m[92m   Compiling[0m flate2 v1.1.11
+2026-11-30T18:41:31.2962812Z [1m[92m   Compiling[0m idna_adapter v1.2.2
+2026-11-30T18:41:31.3154759Z [1m[92m   Compiling[0m digest v0.10.7
+2026-11-30T18:41:31.3534934Z [1m[92m   Compiling[0m idna v1.1.0
+2026-11-30T18:41:31.5374745Z [1m[92m   Compiling[0m xattr v1.7.0
+2026-11-30T18:41:31.6352926Z [1m[92m   Compiling[0m url v2.5.9
+2026-11-30T18:41:31.7528881Z [1m[92m   Compiling[0m clap_lex v1.1.2
+2026-11-30T18:41:31.8996296Z [1m[92m   Compiling[0m heck v0.5.0
+2026-11-30T18:41:32.0026935Z [1m[92m   Compiling[0m cpufeatures v0.2.17
+2026-11-30T18:41:32.0301254Z [1m[92m   Compiling[0m itoa v1.0.19
+2026-11-30T18:41:32.1376283Z [1m[92m   Compiling[0m memchr v2.8.3
+2026-11-30T18:41:32.2695249Z [1m[92m   Compiling[0m base64 v0.22.1
+2026-11-30T18:41:32.5326690Z [1m[92m   Compiling[0m strsim v0.11.1
+2026-11-30T18:41:32.6272453Z [1m[92m   Compiling[0m sha2 v0.10.9
+2026-11-30T18:41:32.8920250Z [1m[92m   Compiling[0m clap_builder v4.6.10
+2026-11-30T18:41:33.1357518Z [1m[92m   Compiling[0m clap_derive v4.6.9
+2026-11-30T18:41:33.9072750Z [1m[92m   Compiling[0m tar v0.4.46
+2026-11-30T18:41:34.1032797Z [1m[92m   Compiling[0m engine-core v0.1.0 (/home/runner/work/Engine01/Engine01/crates/engine-core)
+2026-11-30T18:41:35.0675703Z [1m[92m   Compiling[0m clap v4.6.10
+2026-11-30T18:41:36.6419486Z [1m[92m   Compiling[0m rustls-webpki v0.103.17
+2026-11-30T18:41:39.4835803Z [1m[92m   Compiling[0m ureq v2.12.1
+2026-11-30T18:41:39.9257347Z [1m[92m   Compiling[0m engine-image v0.1.0 (/home/runner/work/Engine01/Engine01/crates/engine-image)
+2026-11-30T18:41:43.0411554Z [1m[92m   Compiling[0m engine-cli v0.1.0 (/home/runner/work/Engine01/Engine01/crates/engine-cli)
+2026-11-30T18:41:46.8646395Z [1m[92m    Finished[0m `release` profile [optimized] target(s) in 25.82s
+2026-11-30T18:41:46.9482370Z ##[group]Run actions/download-artifact@v4
+2026-11-30T18:41:46.9482610Z with:
+2026-11-30T18:41:46.9482791Z   name: engineos-9.0-r2-gaming
+2026-11-30T18:41:46.9482996Z   merge-multiple: false
+2026-11-30T18:41:46.9483201Z   repository: salo725/Engine01
+2026-11-30T18:41:46.9483711Z   run-id: 46485802453
+2026-11-30T18:41:46.9483949Z env:
+2026-11-30T18:41:46.9484171Z   CACHE_ON_FAILURE: false
+2026-11-30T18:41:46.9484423Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:41:46.9484611Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:41:46.9484814Z   CARGO_TERM_COLOR: always
+2026-11-30T18:41:46.9484991Z ##[endgroup]
+2026-11-30T18:41:47.0712616Z Downloading single artifact
+2026-11-30T18:41:47.0832489Z (node:3697) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-30T18:41:47.0833531Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-30T18:41:47.2991723Z Preparing to download the following artifacts:
+2026-11-30T18:41:47.2992714Z - engineos-9.0-r2-gaming (ID: 15410941187, Size: 941188494, Expected Digest: sha256:bb7961237977e3be5dd4f4501ced56ea28bc0989603f342a5f60c488d4c040b7)
+2026-11-30T18:41:47.5211809Z Redirecting to blob download url: https://productionresultssa17.blob.core.windows.net/actions-results/ab9bfc3d-7d7a-45c4-b749-96188a9c28be/workflow-job-run-e01c6984-0807-5cb1-89aa-20654f01816c/artifacts/6a542e18641aca47982fe42b64b71fdb618e59e948fa76d7ccc3061ffb52852b.zip
+2026-11-30T18:41:47.5213788Z Starting download of artifact to: /home/runner/work/Engine01/Engine01
+2026-11-30T18:41:47.7926995Z (node:3697) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-11-30T18:42:42.8228562Z SHA256 digest of downloaded artifact is bb7961237977e3be5dd4f4501ced56ea28bc0989603f342a5f60c488d4c040b7
+2026-11-30T18:42:42.8229759Z Artifact download completed successfully.
+2026-11-30T18:42:42.8230161Z Total of 1 artifact(s) downloaded
+2026-11-30T18:42:42.8237528Z Download artifact has finished successfully
+2026-11-30T18:42:42.8400963Z ##[group]Run tar -xzf engineos-9.0-r2-gaming.tar.gz
+2026-11-30T18:42:42.8401299Z [36;1mtar -xzf engineos-9.0-r2-gaming.tar.gz[0m
+2026-11-30T18:42:42.8401624Z [36;1m(cd engineos-9.0-r2-gaming && sha256sum -c SHA256SUMS)[0m
+2026-11-30T18:42:42.8401953Z [36;1mcp engineos-9.0-r2-gaming/data-template.img data.img[0m
+2026-11-30T18:42:42.8402233Z [36;1mls -la engineos-9.0-r2-gaming[0m
+2026-11-30T18:42:42.8431002Z shell: /usr/bin/bash -e {0}
+2026-11-30T18:42:42.8431224Z env:
+2026-11-30T18:42:42.8431392Z   CACHE_ON_FAILURE: false
+2026-11-30T18:42:42.8431587Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:42:42.8431777Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:42:42.8431994Z   CARGO_TERM_COLOR: always
+2026-11-30T18:42:42.8432181Z ##[endgroup]
+2026-11-30T18:42:52.9668019Z kernel: OK
+2026-11-30T18:42:54.9796492Z disk.img: OK
+2026-11-30T18:42:54.9804093Z ramdisk.img: OK
+2026-11-30T18:42:55.1717902Z data-template.img: OK
+2026-11-30T18:42:55.2818976Z total 3105708
+2026-11-30T18:42:55.2819413Z drwxr-xr-x 2 runner runner       4096 Nov 30 18:38 .
+2026-11-30T18:42:55.2819735Z drwxr-xr-x 9 runner runner       4096 Nov 30 18:42 ..
+2026-11-30T18:42:55.2820067Z -rw-r--r-- 1 runner runner        310 Nov 30 18:38 SHA256SUMS
+2026-11-30T18:42:55.2820450Z -rw-r--r-- 1 runner runner  268435456 Nov 30 18:38 data-template.img
+2026-11-30T18:42:55.2820773Z -rw-r--r-- 1 runner runner 2902917120 Nov 30 18:38 disk.img
+2026-11-30T18:42:55.2821081Z -rw-r--r-- 1 runner runner       1080 Nov 30 18:38 image.json
+2026-11-30T18:42:55.2821479Z -rw-r--r-- 1 runner runner    7511040 Nov 30 18:38 kernel
+2026-11-30T18:42:55.2821905Z -rw-r--r-- 1 runner runner    1358743 Nov 30 18:38 ramdisk.img
+2026-11-30T18:42:55.3622938Z ##[group]Run sudo chmod 666 /dev/kvm || true
+2026-11-30T18:42:55.3623266Z [36;1msudo chmod 666 /dev/kvm || true[0m
+2026-11-30T18:42:55.3623713Z [36;1mset -o pipefail[0m
+2026-11-30T18:42:55.3623990Z [36;1m# End-to-end: the engine boots the real debloated Android image.[0m
+2026-11-30T18:42:55.3624366Z [36;1m# earlyprintk: the android-x86 kernel registers no 8250 console[0m
+2026-11-30T18:42:55.3624724Z [36;1m# without a PNP0501 ACPI device, so early printk on the UART is[0m
+2026-11-30T18:42:55.3625093Z [36;1m# the only guaranteed kernel output. Markers: the kernel banner,[0m
+2026-11-30T18:42:55.3625465Z [36;1m# then the userspace handoff ("Run /init as init process" is[0m
+2026-11-30T18:42:55.3625810Z [36;1m# printed when the kernel execs /init from the android-x86[0m
+2026-11-30T18:42:55.3626083Z [36;1m# ramdisk).[0m
+2026-11-30T18:42:55.3626344Z [36;1mENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \[0m
+2026-11-30T18:42:55.3626711Z [36;1m  --kernel engineos-9.0-r2-gaming/kernel \[0m
+2026-11-30T18:42:55.3627002Z [36;1m  --initrd engineos-9.0-r2-gaming/ramdisk.img \[0m
+2026-11-30T18:42:55.3627317Z [36;1m  --disk engineos-9.0-r2-gaming/disk.img --disk data.img \[0m
+2026-11-30T18:42:55.3627604Z [36;1m  --mem 2048 --vcpus 2 \[0m
+2026-11-30T18:42:55.3627852Z [36;1m  --cmdline "earlyprintk=serial,ttyS0,115200" \[0m
+2026-11-30T18:42:55.3628116Z [36;1m  --expect "Linux version" \[0m
+2026-11-30T18:42:55.3628704Z [36;1m  --expect "Run /init as init process" \[0m
+2026-11-30T18:42:55.3629031Z [36;1m  --timeout 420 2>&1 | tee boot-output.txt[0m
+2026-11-30T18:42:55.3659062Z shell: /usr/bin/bash -e {0}
+2026-11-30T18:42:55.3659287Z env:
+2026-11-30T18:42:55.3659459Z   CACHE_ON_FAILURE: false
+2026-11-30T18:42:55.3659664Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:42:55.3659864Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:42:55.3660091Z   CARGO_TERM_COLOR: always
+2026-11-30T18:42:55.3660290Z ##[endgroup]
+2026-11-30T18:42:55.4911236Z engine01: memslot 0 = gpa 0x0 size 0x80000000 host 0x7bed33000000
+2026-11-30T18:42:55.5043681Z engine-cli: starting VM
+2026-11-30T18:42:55.5057698Z engine01: vcpu0 accepted: rip=0x100000 rflags=0x2 cs=sel0x10 type11 d1 l0 g1 lim0x1ffffff unusable0 ss=sel0x18 type3 tr=sel0x20 type11 cr0=0x60000011 cr3=0x0 cr4=0x0 efer=0x0
+2026-11-30T18:42:55.5059896Z engine01: vcpu1 accepted: rip=0x100000 rflags=0x2 cs=sel0x10 type11 d1 l0 g1 lim0x1ffffff unusable0 ss=sel0x18 type3 tr=sel0x20 type11 cr0=0x60000011 cr3=0x0 cr4=0x0 efer=0x0
+2026-11-30T18:42:55.5332036Z engine01: exit vcpu0 = IoOut { port: 1019, size: 1, value: 3 }
+2026-11-30T18:42:55.5332417Z engine01: exit vcpu0 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:55.5332749Z engine01: exit vcpu0 = IoOut { port: 1018, size: 1, value: 0 }
+2026-11-30T18:42:55.5333055Z engine01: exit vcpu0 = IoOut { port: 1020, size: 1, value: 3 }
+2026-11-30T18:42:55.5343988Z engine01: exit vcpu0 = IoIn { port: 1019, size: 1 }
+2026-11-30T18:42:55.5344389Z engine01: exit vcpu0 = IoOut { port: 1019, size: 1, value: 131 }
+2026-11-30T18:42:55.5344712Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 1 }
+2026-11-30T18:42:55.5345019Z engine01: exit vcpu0 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:55.5345319Z engine01: exit vcpu0 = IoOut { port: 1019, size: 1, value: 3 }
+2026-11-30T18:42:55.6595798Z engine01: exit vcpu0 = IoOut { port: 1019, size: 1, value: 3 }
+2026-11-30T18:42:55.6596269Z engine01: exit vcpu0 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:55.6596795Z engine01: exit vcpu0 = IoOut { port: 1018, size: 1, value: 0 }
+2026-11-30T18:42:55.6597226Z engine01: exit vcpu0 = IoOut { port: 1020, size: 1, value: 3 }
+2026-11-30T18:42:55.6597645Z engine01: exit vcpu0 = IoIn { port: 1019, size: 1 }
+2026-11-30T18:42:55.6598158Z engine01: exit vcpu0 = IoOut { port: 1019, size: 1, value: 131 }
+2026-11-30T18:42:55.6598667Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 1 }
+2026-11-30T18:42:55.6599197Z engine01: exit vcpu0 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:55.6600028Z engine01: exit vcpu0 = IoOut { port: 1019, size: 1, value: 3 }
+2026-11-30T18:42:55.6600429Z engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6600936Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 91 }
+2026-11-30T18:42:55.6601394Z [engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6601917Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6602399Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6602851Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6603303Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6603846Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6604292Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6604717Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6605175Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6605611Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6606056Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6606500Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:55.6606932Z .engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6607362Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6607987Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6608424Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6608858Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6609286Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6609715Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6610125Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6610426Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6610708Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6610984Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6611261Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6611538Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6611810Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 93 }
+2026-11-30T18:42:55.6612096Z ]engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6612668Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6613093Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6613679Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 76 }
+2026-11-30T18:42:55.6614339Z Lengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6614889Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 105 }
+2026-11-30T18:42:55.6615535Z iengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6616114Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 110 }
+2026-11-30T18:42:55.6616699Z nengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6617316Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 117 }
+2026-11-30T18:42:55.6617876Z uengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6618545Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 120 }
+2026-11-30T18:42:55.6619142Z xengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6619722Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6620292Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6620862Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 118 }
+2026-11-30T18:42:55.6621538Z vengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6622241Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 101 }
+2026-11-30T18:42:55.6622818Z eengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6623635Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 114 }
+2026-11-30T18:42:55.6624207Z rengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6624859Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 115 }
+2026-11-30T18:42:55.6625445Z sengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6626043Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 105 }
+2026-11-30T18:42:55.6626587Z iengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6627144Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:55.6627795Z oengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6628322Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 110 }
+2026-11-30T18:42:55.6628927Z nengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6629474Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6630149Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6630705Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 52 }
+2026-11-30T18:42:55.6631255Z 4engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6631866Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:55.6632493Z .engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6633203Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:55.6633852Z 1engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6634367Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 57 }
+2026-11-30T18:42:55.6635016Z 9engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6635589Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:55.6636242Z .engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6636850Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:55.6637442Z 1engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6637976Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:55.6638738Z 1engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6639293Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6639868Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6640465Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 45 }
+2026-11-30T18:42:55.6641037Z -engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6641613Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 97 }
+2026-11-30T18:42:55.6642218Z aengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6642749Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 110 }
+2026-11-30T18:42:55.6643477Z nengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6644159Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 100 }
+2026-11-30T18:42:55.6644754Z dengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6645315Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 114 }
+2026-11-30T18:42:55.6645856Z rengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6646494Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:55.6647088Z oengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6647654Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 105 }
+2026-11-30T18:42:55.6648196Z iengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6648830Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 100 }
+2026-11-30T18:42:55.6649371Z dengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6649923Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 45 }
+2026-11-30T18:42:55.6650666Z -engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6651252Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 120 }
+2026-11-30T18:42:55.6651802Z xengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6652348Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 56 }
+2026-11-30T18:42:55.6652916Z 8engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6653683Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 54 }
+2026-11-30T18:42:55.6654199Z 6engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6654724Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 95 }
+2026-11-30T18:42:55.6655311Z _engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6655810Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 54 }
+2026-11-30T18:42:55.6656321Z 6engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6656838Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 52 }
+2026-11-30T18:42:55.6657434Z 4engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6657936Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 45 }
+2026-11-30T18:42:55.6658677Z -engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6659158Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 103 }
+2026-11-30T18:42:55.6659663Z gengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6660264Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:55.6660908Z 0engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6661411Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 54 }
+2026-11-30T18:42:55.6661954Z 6engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6662365Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 54 }
+2026-11-30T18:42:55.6662974Z 6engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6663664Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:55.6664220Z cengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6664650Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:55.6665139Z cengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6665741Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:55.6666246Z 1engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6666782Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 100 }
+2026-11-30T18:42:55.6667252Z dengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6667831Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6668284Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6668782Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 40 }
+2026-11-30T18:42:55.6669323Z (engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6669860Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 108 }
+2026-11-30T18:42:55.6670409Z lengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6670909Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 104 }
+2026-11-30T18:42:55.6671371Z hengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6671990Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 64 }
+2026-11-30T18:42:55.6672740Z @engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6673589Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 97 }
+2026-11-30T18:42:55.6674238Z aengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6674762Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 110 }
+2026-11-30T18:42:55.6675386Z nengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6675927Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 100 }
+2026-11-30T18:42:55.6676571Z dengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6677466Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 114 }
+2026-11-30T18:42:55.6678038Z rengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6678684Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:55.6679355Z oengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6679988Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 105 }
+2026-11-30T18:42:55.6680554Z iengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6681223Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 100 }
+2026-11-30T18:42:55.6681798Z dengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6682337Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 45 }
+2026-11-30T18:42:55.6682889Z -engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6683564Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 120 }
+2026-11-30T18:42:55.6684131Z xengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6684678Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 56 }
+2026-11-30T18:42:55.6685127Z 8engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6685724Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 54 }
+2026-11-30T18:42:55.6686201Z 6engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6686733Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 41 }
+2026-11-30T18:42:55.6687487Z )engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6687942Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6688494Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6688964Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 40 }
+2026-11-30T18:42:55.6689598Z (engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6690075Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 103 }
+2026-11-30T18:42:55.6690585Z gengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6690969Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:55.6691346Z cengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6691681Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:55.6692082Z cengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6692448Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:55.6692802Z  engine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6693205Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 118 }
+2026-11-30T18:42:55.6693700Z vengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6694048Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 101 }
+2026-11-30T18:42:55.6694450Z eengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6694818Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 114 }
+2026-11-30T18:42:55.6695177Z rengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6695569Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 115 }
+2026-11-30T18:42:55.6695939Z sengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6696279Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 105 }
+2026-11-30T18:42:55.6696691Z iengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6697035Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:55.6697391Z oengine01: exit vcpu0 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:55.6697796Z engine01: exit vcpu0 = IoOut { port: 1016, size: 1, value: 110 }
+2026-11-30T18:42:55.6698216Z n 4.6 20120106 (prerelease) (GCC)) #1 SMP PREEMPT Wed Mar 25 11:32:46 CST 2020
+2026-11-30T18:42:55.6738718Z [    0.000000] Command line: root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb androidboot.selinux=permissive androidboot.hypervisor.gralloc=default console=ttyS0 earlyprintk=serial,ttyS0,115200
+2026-11-30T18:42:55.6747916Z [    0.000000] KERNEL supported cpus:
+2026-11-30T18:42:55.6756221Z [    0.000000]   Intel GenuineIntel
+2026-11-30T18:42:55.6763686Z [    0.000000]   AMD AuthenticAMD
+2026-11-30T18:42:55.6771988Z [    0.000000]   Centaur CentaurHauls
+2026-11-30T18:42:55.6786843Z [    0.000000] [Firmware Bug]: TSC doesn't count with P0 frequency!
+2026-11-30T18:42:55.6806469Z [    0.000000] x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+2026-11-30T18:42:55.6824392Z [    0.000000] x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+2026-11-30T18:42:55.6836221Z [    0.000000] x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+2026-11-30T18:42:55.6851824Z [    0.000000] x86/fpu: Supporting XSAVE feature 0x020: 'AVX-512 opmask'
+2026-11-30T18:42:55.6867280Z [    0.000000] x86/fpu: Supporting XSAVE feature 0x040: 'AVX-512 Hi256'
+2026-11-30T18:42:55.6883693Z [    0.000000] x86/fpu: Supporting XSAVE feature 0x080: 'AVX-512 ZMM_Hi256'
+2026-11-30T18:42:55.6898757Z [    0.000000] x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+2026-11-30T18:42:55.6913756Z [    0.000000] x86/fpu: xstate_offset[5]:  832, xstate_sizes[5]:   64
+2026-11-30T18:42:55.6929574Z [    0.000000] x86/fpu: xstate_offset[6]:  896, xstate_sizes[6]:  512
+2026-11-30T18:42:55.6944487Z [    0.000000] x86/fpu: xstate_offset[7]: 1408, xstate_sizes[7]: 1024
+2026-11-30T18:42:55.6968234Z [    0.000000] x86/fpu: Enabled xstate features 0xe7, context size is 2432 bytes, using 'compacted' format.
+2026-11-30T18:42:55.6979659Z [    0.000000] BIOS-provided physical RAM map:
+2026-11-30T18:42:55.6996523Z [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+2026-11-30T18:42:55.7013321Z [    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x00000000000fffff] reserved
+2026-11-30T18:42:55.7034165Z [    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000007effffff] usable
+2026-11-30T18:42:55.7053043Z [    0.000000] BIOS-e820: [mem 0x000000007f000000-0x000000007fffffff] reserved
+2026-11-30T18:42:55.7063507Z [    0.000000] bootconsole [earlyser0] enabled
+2026-11-30T18:42:55.7075573Z [    0.000000] NX (Execute Disable) protection: active
+2026-11-30T18:42:55.7086884Z [    0.000000] DMI not present or invalid.
+2026-11-30T18:42:55.7095926Z [    0.000000] Hypervisor detected: KVM
+2026-11-30T18:42:55.7108938Z [    0.000000] kvm-clock: Using msrs 4b564d01 and 4b564d00
+2026-11-30T18:42:55.7122955Z [    0.000000] kvm-clock: cpu 0, msr 524c8001, primary cpu clock
+2026-11-30T18:42:55.7154371Z [    0.000000] kvm-clock: using sched offset of 221606780 cycles
+2026-11-30T18:42:55.7169737Z [    0.001397] clocksource: kvm-clock: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+2026-11-30T18:42:55.7184389Z [    0.006053] tsc: Detected 2596.148 MHz processor
+2026-11-30T18:42:55.7206294Z [    0.007999] last_pfn = 0x7f000 max_arch_pfn = 0x400000000
+2026-11-30T18:42:55.7215599Z [    0.009974] Disabled
+2026-11-30T18:42:55.7232697Z [    0.010677] x86/PAT: MTRRs disabled, skipping PAT initialization too.
+2026-11-30T18:42:55.7245692Z [    0.012433] CPU MTRRs all blank - virtualized system.
+2026-11-30T18:42:55.7262881Z [    0.013669] x86/PAT: Configuration [0-7]: WB  WT  UC- UC  WB  WT  UC- UC  
+2026-11-30T18:42:55.7270516Z Memory KASLR using RDRAND RDTSC...
+2026-11-30T18:42:55.7313052Z [    0.019379] Using GB pages for direct mapping
+2026-11-30T18:42:55.7325859Z [    0.020599] RAMDISK: [mem 0x7eeb4000-0x7effffff]
+2026-11-30T18:42:55.7340115Z [    0.021758] ACPI: Early table checksum verification disabled
+2026-11-30T18:42:55.7354611Z [    0.023158] ACPI: RSDP 0x00000000000F0000 000024 (v02 ENGINE)
+2026-11-30T18:42:55.7381610Z [    0.024559] ACPI: XSDT 0x00000000000F0300 000034 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+2026-11-30T18:42:55.7409460Z [    0.027258] ACPI: FACP 0x00000000000F0400 000080 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+2026-11-30T18:42:55.7430237Z [    0.030049] ACPI: DSDT 0x00000000000F1000 000036 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+2026-11-30T18:42:55.7457907Z [    0.032120] ACPI: APIC 0x00000000000F0800 000052 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+2026-11-30T18:42:55.7467523Z [    0.035056] Zone ranges:
+2026-11-30T18:42:55.7486462Z [    0.035876]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+2026-11-30T18:42:55.7506458Z [    0.037747]   DMA32    [mem 0x0000000001000000-0x000000007effffff]
+2026-11-30T18:42:55.7513510Z [    0.039750]   Normal   empty
+2026-11-30T18:42:55.7527330Z [    0.040458] Movable zone start for each node
+2026-11-30T18:42:55.7538794Z [    0.041829] Early memory node ranges
+2026-11-30T18:42:55.7558927Z [    0.042980]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+2026-11-30T18:42:55.7559949Z [   engine-cli: marker seen: "Linux version"
+2026-11-30T18:42:55.7578958Z  0.044995]   node   0: [mem 0x0000000000100000-0x000000007effffff]
+2026-11-30T18:42:55.7605277Z [    0.047692] Zeroed struct page in unavailable ranges: 4194 pages
+2026-11-30T18:42:55.7627764Z [    0.047693] Initmem setup node 0 [mem 0x0000000000001000-0x000000007effffff]
+2026-11-30T18:42:55.8426836Z [    0.130786] ACPI: PM-Timer IO Port: 0x608
+2026-11-30T18:42:55.8444301Z [    0.131845] IOAPIC[0]: apic_id 8, version 17, address 0xfec00000, GSI 0-23
+2026-11-30T18:42:55.8460438Z [    0.133516] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+2026-11-30T18:42:55.8474735Z [    0.135123] Using ACPI (MADT) for SMP configuration information
+2026-11-30T18:42:55.8485998Z [    0.136580] smpboot: Allowing 2 CPUs, 0 hotplug CPUs
+2026-11-30T18:42:55.8501396Z [    0.137760] [mem 0x80000000-0xffffffff] available for PCI devices
+2026-11-30T18:42:55.8512899Z [    0.139229] Booting paravirtualized kernel on KVM
+2026-11-30T18:42:55.8539275Z [    0.140392] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+2026-11-30T18:42:55.8557465Z [    0.142979] setup_percpu: NR_CPUS:8 nr_cpumask_bits:8 nr_cpu_ids:2 nr_node_ids:1
+2026-11-30T18:42:55.8621729Z [    0.149685] percpu: Embedded 43 pages/cpu s138648 r8192 d29288 u1048576
+2026-11-30T18:42:55.8631781Z [    0.151305] KVM setup async PF for cpu 0
+2026-11-30T18:42:55.8642913Z [    0.152297] kvm-stealtime: cpu 0, msr 7ca15240
+2026-11-30T18:42:55.8660342Z [    0.153388] Built 1 zonelists, mobility grouping on.  Total pages: 511945
+2026-11-30T18:42:55.8728233Z [    0.155111] Kernel command line: root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb androidboot.selinux=permissive androidboot.hypervisor.gralloc=default console=ttyS0 earlyprintk=serial,ttyS0,115200
+2026-11-30T18:42:55.8800241Z [    0.166786] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes)
+2026-11-30T18:42:55.8847428Z [    0.171557] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes)
+2026-11-30T18:42:55.8863520Z [    0.173934] mem auto-init: stack:off, heap alloc:off, heap free:off
+2026-11-30T18:42:55.8913309Z [    0.177068] Memory: 2018804K/2080376K available (12319K kernel code, 1182K rwdata, 3684K rodata, 1492K init, 1336K bss, 61572K reserved, 0K cma-reserved)
+2026-11-30T18:42:55.8927632Z [    0.180540] ftrace: allocating 37405 entries in 147 pages
+2026-11-30T18:42:55.9065409Z [    0.194178] rcu: Preemptible hierarchical RCU implementation.
+2026-11-30T18:42:55.9082057Z [    0.195617] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=2.
+2026-11-30T18:42:55.9089727Z [    0.197277] 	Tasks RCU enabled.
+2026-11-30T18:42:55.9106844Z [    0.198080] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+2026-11-30T18:42:55.9124068Z [    0.200104] NR_IRQS: 4352, nr_irqs: 440, preallocated irqs: 16
+2026-11-30T18:42:55.9148811Z [    0.201818] random: random: get_random_bytes called from start_kernel+0x369/0x57e with crng_init=0
+2026-11-30T18:42:55.9165798Z [    0.204613] Console: colour dummy device 80x25
+2026-11-30T18:42:55.9175314Z [    0.205751] console [ttyS0] enabled
+2026-11-30T18:42:55.9184127Z [    0.205751] console [ttyS0] enabled
+2026-11-30T18:42:55.9196213Z [    0.207418] bootconsole [earlyser0] disabled
+2026-11-30T18:42:55.9210440Z [    0.207418] bootconsole [earlyser0] disabled
+2026-11-30T18:42:55.9222311Z [    0.210137] ACPI: Core revision 20181003
+2026-11-30T18:42:55.9239857Z [    0.211546] APIC: Switch to symmetric I/O mode setup
+2026-11-30T18:42:55.9250462Z [    0.213164] KVM setup pv IPIs
+2026-11-30T18:42:55.9303269Z [    0.217389] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+2026-11-30T18:42:55.9337394Z [    0.219516] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x256c05247e1, max_idle_ns: 440795271171 ns
+2026-11-30T18:42:55.9364826Z [    0.222830] Calibrating delay loop (skipped) preset value.. 5192.29 BogoMIPS (lpj=2596148)
+2026-11-30T18:42:55.9379346Z [    0.223829] pid_max: default: 32768 minimum: 301
+2026-11-30T18:42:55.9394093Z [    0.223829] Security Framework initialized
+2026-11-30T18:42:55.9405967Z [    0.223829] SELinux:  Initializing.
+2026-11-30T18:42:55.9431076Z [    0.223829] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes)
+2026-11-30T18:42:55.9449949Z [    0.223829] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes)
+2026-11-30T18:42:55.9482226Z [    0.223829] x86/cpu: Activated the Intel User Mode Instruction Prevention (UMIP) CPU feature
+2026-11-30T18:42:55.9505806Z [    0.223829] Last level iTLB entries: 4KB 512, 2MB 512, 4MB 256
+2026-11-30T18:42:55.9527130Z [    0.223829] Last level dTLB entries: 4KB 3072, 2MB 3072, 4MB 1536, 1GB 0
+2026-11-30T18:42:55.9555527Z [    0.223829] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+2026-11-30T18:42:55.9579743Z [    0.223829] Spectre V2 : Spectre mitigation: kernel not compiled with retpoline; no mitigation available!
+2026-11-30T18:42:55.9591363Z [    0.223829] Speculative Store Bypass: Vulnerable
+2026-11-30T18:42:55.9605796Z [    0.223829] Freeing SMP alternatives memory: 28K
+2026-11-30T18:42:59.2818047Z [    0.223829] ACPI Error: Hardware did not enter ACPI mode (20181003/evxfevnt-79)
+2026-11-30T18:42:59.2833569Z [    0.223829] ACPI Warning: AcpiEnable failed (20181003/utxfinit-135)
+2026-11-30T18:42:59.2843551Z [    0.223829] ACPI: Unable to enable ACPI
+2026-11-30T18:42:59.2866417Z [    0.223829] smpboot: CPU0: AMD 19/11 (family: 0x19, model: 0x11, stepping: 0x1)
+2026-11-30T18:42:59.2964615Z [    0.229841] Performance Events: PMU not available due to virtualization, using software events only.
+2026-11-30T18:42:59.2989210Z [    0.232838] rcu: Hierarchical SRCU implementation.
+2026-11-30T18:42:59.3059696Z [    0.237610] NMI watchdog: Perf NMI watchdog permanently disabled
+2026-11-30T18:42:59.3101291Z [    0.240836] smp: Bringing up secondary CPUs ...
+2026-11-30T18:42:59.3194529Z [    0.249957] x86: Booting SMP configuration:
+2026-11-30T18:42:59.3195843Z engine01: exit vcpu1 = Interrupted
+2026-11-30T18:42:59.3201321Z engine01: exit vcpu1 = IoIn { port: 1017, size: 1 }
+2026-11-30T18:42:59.3202043Z engine01: exit vcpu1 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:59.3202834Z engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3203795Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 91 }
+2026-11-30T18:42:59.3204460Z [engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3205086Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3205710Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3206318Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3206936Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3207731Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3208336Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3208945Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3209547Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3210146Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3210754Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3211600Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:59.3212220Z .engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3212825Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 50 }
+2026-11-30T18:42:59.3213565Z 2engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3214178Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 53 }
+2026-11-30T18:42:59.3214812Z 5engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3215777Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3216390Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3216991Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 56 }
+2026-11-30T18:42:59.3217599Z 8engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3218207Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 51 }
+2026-11-30T18:42:59.3218812Z 3engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3219415Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 57 }
+2026-11-30T18:42:59.3220022Z 9engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3220635Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 93 }
+2026-11-30T18:42:59.3221252Z ]engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3221868Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3222664Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3223289Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:59.3224039Z .engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3224694Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:59.3225306Z .engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3225906Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:59.3226515Z .engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3227115Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:59.3227717Z .engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3228313Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3228933Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3229553Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 110 }
+2026-11-30T18:42:59.3230213Z nengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3230825Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:59.3231463Z oengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3232625Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 100 }
+2026-11-30T18:42:59.3233232Z dengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3233963Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 101 }
+2026-11-30T18:42:59.3234582Z eengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3235222Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3235838Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3236453Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3237076Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3237688Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 35 }
+2026-11-30T18:42:59.3238309Z #engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3238906Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3239506Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3240107Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 44 }
+2026-11-30T18:42:59.3240715Z ,engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3241315Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3242069Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3242678Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 67 }
+2026-11-30T18:42:59.3243288Z Cengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3244090Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 80 }
+2026-11-30T18:42:59.3244724Z Pengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3245504Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 85 }
+2026-11-30T18:42:59.3246208Z Uengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3246869Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 115 }
+2026-11-30T18:42:59.3247499Z sengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3248102Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 58 }
+2026-11-30T18:42:59.3248706Z :engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3249306Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3249914Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3250510Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3251110Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3251715Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3252314Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3253085Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3253823Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3254434Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3255042Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3255688Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3256307Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3256916Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 35 }
+2026-11-30T18:42:59.3257517Z #engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3258122Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:59.3258726Z 1engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3259329Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 13 }
+2026-11-30T18:42:59.3259794Z 
+2026-11-30T18:42:59.3260092Z engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3260702Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 10 }
+2026-11-30T18:42:59.3261157Z 
+2026-11-30T18:42:59.3262530Z engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3263142Z engine01: exit vcpu1 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:59.3263867Z engine01: exit vcpu1 = IoIn { port: 1017, size: 1 }
+2026-11-30T18:42:59.3264468Z engine01: exit vcpu1 = IoOut { port: 1017, size: 1, value: 0 }
+2026-11-30T18:42:59.3265068Z engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3265712Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 91 }
+2026-11-30T18:42:59.3266333Z [engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3266938Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3267708Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3268318Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3268924Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3269528Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3270139Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3270741Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3271350Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3271946Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3272719Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3273432Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 46 }
+2026-11-30T18:42:59.3274039Z .engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3274642Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3275246Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3275881Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 50 }
+2026-11-30T18:42:59.3276509Z 2engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3277127Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3277746Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3278363Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3278982Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3279602Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 54 }
+2026-11-30T18:42:59.3280205Z 6engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3280808Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 56 }
+2026-11-30T18:42:59.3281422Z 8engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3282033Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 93 }
+2026-11-30T18:42:59.3282636Z ]engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3283553Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3284169Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3284775Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 107 }
+2026-11-30T18:42:59.3285390Z kengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3286032Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 118 }
+2026-11-30T18:42:59.3286660Z vengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3287370Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 109 }
+2026-11-30T18:42:59.3288164Z mengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3288782Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 45 }
+2026-11-30T18:42:59.3289383Z -engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3289954Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:59.3290532Z cengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3291146Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 108 }
+2026-11-30T18:42:59.3291727Z lengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3292285Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:59.3292847Z oengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3293488Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:59.3293971Z cengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3294474Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 107 }
+2026-11-30T18:42:59.3294982Z kengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3295495Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 58 }
+2026-11-30T18:42:59.3296010Z :engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3296494Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3296991Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3297495Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:59.3297997Z cengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3298500Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 112 }
+2026-11-30T18:42:59.3299097Z pengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3299666Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 117 }
+2026-11-30T18:42:59.3300254Z uengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3301044Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3301589Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3302159Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:59.3302747Z 1engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3303449Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 44 }
+2026-11-30T18:42:59.3304027Z ,engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3304614Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3305181Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3305766Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 109 }
+2026-11-30T18:42:59.3306355Z mengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3306944Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 115 }
+2026-11-30T18:42:59.3307525Z sengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3308096Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 114 }
+2026-11-30T18:42:59.3308608Z rengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3309118Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3309631Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3310159Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 53 }
+2026-11-30T18:42:59.3327826Z 5engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3328510Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 50 }
+2026-11-30T18:42:59.3329102Z 2engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3329662Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 52 }
+2026-11-30T18:42:59.3330230Z 4engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3330780Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:59.3331334Z cengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3331884Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 56 }
+2026-11-30T18:42:59.3332440Z 8engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3332979Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 48 }
+2026-11-30T18:42:59.3333627Z 0engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3334152Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 52 }
+2026-11-30T18:42:59.3334707Z 4engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3335236Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 49 }
+2026-11-30T18:42:59.3335770Z 1engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3336295Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 44 }
+2026-11-30T18:42:59.3336840Z ,engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3337315Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 32 }
+2026-11-30T18:42:59.3337617Z  engine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3337905Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 115 }
+2026-11-30T18:42:59.3338203Z sengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3338497Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 101 }
+2026-11-30T18:42:59.3338796Z eengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3339090Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 99 }
+2026-11-30T18:42:59.3339383Z cengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3339676Z engine01: exit vcpu1 = IoOut { port: 1016, size: 1, value: 111 }
+2026-11-30T18:42:59.3339958Z oengine01: exit vcpu1 = IoIn { port: 1021, size: 1 }
+2026-11-30T18:42:59.3340191Z ndary cpu clock
+2026-11-30T18:42:59.3340503Z [    0.020068] x86/cpu: Activated the Intel User Mode Instruction Prevention (UMIP) CPU feature
+2026-11-30T18:42:59.3341036Z [    0.262033] KVM setup async PF for cpu 1
+2026-11-30T18:42:59.3341301Z [    0.262829] kvm-stealtime: cpu 1, msr 7cb15240
+2026-11-30T18:42:59.3351663Z [    0.264840] smp: Brought up 1 node, 2 CPUs
+2026-11-30T18:42:59.3365964Z [    0.265846] smpboot: Max logical packages: 1
+2026-11-30T18:42:59.3384607Z [    0.266838] smpboot: Total of 2 processors activated (10384.59 BogoMIPS)
+2026-11-30T18:42:59.3407837Z [    0.267896] CPU1: update max cpu_capacity 1024
+2026-11-30T18:42:59.3437936Z [    0.268664] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+2026-11-30T18:42:59.3455496Z [    0.269840] futex hash table entries: 512 (order: 3, 32768 bytes)
+2026-11-30T18:42:59.3470545Z [    0.269839] CPU1: update max cpu_capacity 1024
+2026-11-30T18:42:59.3490164Z [    0.271996] pinctrl core: initialized pinctrl subsystem
+2026-11-30T18:42:59.3509375Z [    0.273248] RTC time: 18:42:59, date: 11/30/26
+2026-11-30T18:42:59.3527672Z [    0.274144] NET: Registered protocol family 16
+2026-11-30T18:42:59.3549023Z [    0.274908] schedtune: configured to support 6 boost groups
+2026-11-30T18:42:59.3566518Z [    0.275943] audit: initializing netlink subsys (disabled)
+2026-11-30T18:42:59.3595778Z [    0.276874] audit: type=2000 audit(1796064175.968:1): state=initialized audit_enabled=0 res=1
+2026-11-30T18:42:59.3607127Z [    0.277844] cpuidle: using governor ladder
+2026-11-30T18:42:59.3617808Z [    0.278852] cpuidle: using governor menu
+2026-11-30T18:42:59.3644448Z [    0.281278] KVM setup pv remote TLB flush
+2026-11-30T18:42:59.3750785Z [    0.290849] PCI: Fatal: No config space access function found
+2026-11-30T18:42:59.3854697Z [    0.301992] cryptd: max_cpu_qlen set to 1000
+2026-11-30T18:42:59.3908291Z [    0.306891] ACPI: Interpreter disabled.
+2026-11-30T18:42:59.3924086Z [    0.307875] vgaarb: loaded
+2026-11-30T18:42:59.3924675Z [    0.308595] SCSI subsystem initialized
+2026-11-30T18:42:59.3942140Z [    0.308891] usbcore: registered new interface driver usbfs
+2026-11-30T18:42:59.3956930Z [    0.309900] usbcore: registered new interface driver hub
+2026-11-30T18:42:59.3971066Z [    0.311941] usbcore: registered new device driver usb
+2026-11-30T18:42:59.3984319Z [    0.312869] media: Linux media interface: v0.10
+2026-11-30T18:42:59.3998965Z [    0.313860] videodev: Linux video capture interface: v2.00
+2026-11-30T18:42:59.4013166Z [    0.315863] pps_core: LinuxPPS API ver. 1 registered
+2026-11-30T18:42:59.4038929Z [    0.316865] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+2026-11-30T18:42:59.4052736Z [    0.319858] PTP clock support registered
+2026-11-30T18:42:59.4068870Z [    0.320989] PCI: System does not support PCI
+2026-11-30T18:42:59.4090153Z [    0.323104] clocksource: Switched to clocksource kvm-clock
+2026-11-30T18:42:59.4220851Z [    0.336466] VFS: Disk quotas dquot_6.6.0
+2026-11-30T18:42:59.4238711Z [    0.337798] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+2026-11-30T18:42:59.4250499Z [    0.339590] pnp: PnP ACPI: disabled
+2026-11-30T18:42:59.4329978Z [    0.345846] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+2026-11-30T18:42:59.4341582Z [    0.348699] NET: Registered protocol family 2
+2026-11-30T18:42:59.4365107Z [    0.349957] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes)
+2026-11-30T18:42:59.4388198Z [    0.352196] TCP established hash table entries: 16384 (order: 5, 131072 bytes)
+2026-11-30T18:42:59.4412809Z [    0.354859] TCP bind hash table entries: 16384 (order: 6, 262144 bytes)
+2026-11-30T18:42:59.4440010Z [    0.357589] TCP: Hash tables configured (established 16384 bind 16384)
+2026-11-30T18:42:59.4461800Z [    0.360051] UDP hash table entries: 1024 (order: 3, 32768 bytes)
+2026-11-30T18:42:59.4478209Z [    0.361844] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes)
+2026-11-30T18:42:59.4490002Z [    0.363550] NET: Registered protocol family 1
+2026-11-30T18:42:59.4504430Z [    0.364740] Trying to unpack rootfs image as initramfs...
+2026-11-30T18:42:59.4664631Z [    0.381013] Freeing initrd memory: 1328K
+2026-11-30T18:42:59.4694060Z [    0.382254] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x256c05247e1, max_idle_ns: 440795271171 ns
+2026-11-30T18:42:59.4714325Z [    0.385111] platform rtc_cmos: registered platform RTC device (no PNP device found)
+2026-11-30T18:42:59.4733083Z [    0.387552] Initialise system trusted keyrings
+2026-11-30T18:42:59.4752295Z [    0.389126] workingset: timestamp_bits=45 max_order=19 bucket_order=0
+2026-11-30T18:42:59.4774376Z [    0.391117] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+2026-11-30T18:42:59.4786052Z [    0.393176] fuse init (API version 7.27)
+2026-11-30T18:42:59.4827047Z [    0.396952] NET: Registered protocol family 38
+2026-11-30T18:42:59.4841561Z [    0.398406] Key type asymmetric registered
+2026-11-30T18:42:59.4854399Z [    0.399838] Asymmetric key parser 'x509' registered
+2026-11-30T18:42:59.4865170Z [    0.401123] io scheduler noop registered
+2026-11-30T18:42:59.4876564Z [    0.402192] io scheduler deadline registered
+2026-11-30T18:42:59.4889350Z [    0.403361] io scheduler cfq registered (default)
+2026-11-30T18:42:59.4901273Z [    0.404600] io scheduler mq-deadline registered
+2026-11-30T18:42:59.4912186Z [    0.405816] io scheduler kyber registered
+2026-11-30T18:42:59.4933726Z [    0.407106] vesafb: mode is 1280x720x32, linelength=5120, pages=0
+2026-11-30T18:42:59.4944152Z [    0.409065] vesafb: scrolling: redraw
+2026-11-30T18:42:59.4974114Z [    0.410020] vesafb: Truecolor: size=0:8:8:8, shift=0:16:8:0
+2026-11-30T18:42:59.4984208Z [    0.411643] vesafb: framebuffer at 0x7f000000, mapped to 0x00000000bf4d2108, using 7200k, total 65536k
+2026-11-30T18:42:59.7321441Z [    0.554754] Console: switching to colour frame buffer device 160x45
+2026-11-30T18:42:59.7332400Z [    0.647709] fb0: VESA VGA frame buffer device
+2026-11-30T18:42:59.7367109Z [    0.650225] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+2026-11-30T18:42:59.9968747Z �[    0.909870] serial8250: ttyS0 at I/O 0x3f8 (irq = 0, base_baud = 115200) is a XScale
+2026-11-30T18:42:59.9986290Z [    0.912898] Linux agpgart interface v0.103
+2026-11-30T18:43:00.0006749Z [    0.915285] brd: module loaded
+2026-11-30T18:43:00.0065531Z [    0.921092] loop: module loaded
+2026-11-30T18:43:00.0080853Z [    0.922263] VMware PVSCSI driver - version 1.0.7.0-k
+2026-11-30T18:43:00.0094123Z [    0.923786] hv_vmbus: registering driver hv_storvsc
+2026-11-30T18:43:00.0131321Z [    0.927448] tun: Universal TUN/TAP device driver, 1.6
+2026-11-30T18:43:00.0144031Z [    0.928869] Fusion MPT base driver 3.04.20
+2026-11-30T18:43:00.0156763Z [    0.929787] Copyright (c) 1999-2008 LSI Corporation
+2026-11-30T18:43:00.0169066Z [    0.931374] Fusion MPT SPI Host driver 3.04.20
+2026-11-30T18:43:00.0192255Z [    0.932692] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+2026-11-30T18:43:00.0204581Z [    0.934892] ehci-pci: EHCI PCI platform driver
+2026-11-30T18:43:00.0222899Z [    0.936172] ohci_hcd: USB 1.1 'Open' Host Controller (OHCI) Driver
+2026-11-30T18:43:00.0237911Z [    0.937961] ohci-pci: OHCI PCI platform driver
+2026-11-30T18:43:00.0257662Z [    0.939501] uhci_hcd: USB Universal Host Controller Interface driver
+2026-11-30T18:43:00.0278879Z [    0.941490] usbcore: registered new interface driver usb-storage
+2026-11-30T18:43:00.0297824Z [    0.943584] usbcore: registered new interface driver ums-alauda
+2026-11-30T18:43:00.0315503Z [    0.945470] usbcore: registered new interface driver ums-cypress
+2026-11-30T18:43:00.0332648Z [    0.947251] usbcore: registered new interface driver ums-datafab
+2026-11-30T18:43:00.0354420Z [    0.948960] usbcore: registered new interface driver ums_eneub6250
+2026-11-30T18:43:00.0372073Z [    0.951123] usbcore: registered new interface driver ums-freecom
+2026-11-30T18:43:00.0392282Z [    0.952887] usbcore: registered new interface driver ums-isd200
+2026-11-30T18:43:00.0410265Z [    0.954911] usbcore: registered new interface driver ums-jumpshot
+2026-11-30T18:43:00.0427664Z [    0.956719] usbcore: registered new interface driver ums-onetouch
+2026-11-30T18:43:00.0446886Z [    0.958461] usbcore: registered new interface driver ums-realtek
+2026-11-30T18:43:00.0463024Z [    0.960341] usbcore: registered new interface driver ums-sddr09
+2026-11-30T18:43:00.0478731Z [    0.961976] usbcore: registered new interface driver ums-sddr55
+2026-11-30T18:43:00.0494368Z [    0.963551] usbcore: registered new interface driver ums-usbat
+2026-11-30T18:43:00.0507398Z [    0.965128] i8042: PNP: No PS/2 controller found.
+2026-11-30T18:43:00.0518204Z [    0.966397] i8042: Probing ports directly.
+2026-11-30T18:43:00.6473667Z [    1.561548] i8042: Can't read CTR while initializing i8042
+2026-11-30T18:43:00.6488488Z [    1.562970] i8042: probe of i8042 failed with error -5
+2026-11-30T18:43:00.6506686Z [    1.564602] hv_vmbus: registering driver hyperv_keyboard
+2026-11-30T18:43:00.6525421Z [    1.566395] mousedev: PS/2 mouse device common for all mice
+2026-11-30T18:43:00.6549350Z [    1.569079] rtc_cmos rtc_cmos: registered as rtc0
+2026-11-30T18:43:00.6577668Z [    1.570782] rtc_cmos rtc_cmos: setting system clock to 2026-11-30 18:43:00 UTC (1796064180)
+2026-11-30T18:43:00.6599406Z [    1.573473] rtc_cmos rtc_cmos: alarms up to one day, 114 bytes nvram
+2026-11-30T18:43:00.6615967Z [    1.575638] IR Sharp protocol handler initialized
+2026-11-30T18:43:00.6630749Z [    1.577284] IR XMP protocol handler initialized
+2026-11-30T18:43:00.6645692Z [    1.578784] device-mapper: uevent: version 1.0.3
+2026-11-30T18:43:00.6668653Z [    1.580279] device-mapper: ioctl: 4.39.0-ioctl (2018-04-03) initialised: dm-devel@redhat.com
+2026-11-30T18:43:00.6690410Z [    1.582620] sdhci: Secure Digital Host Controller Interface driver
+2026-11-30T18:43:00.6705512Z [    1.584722] sdhci: Copyright(c) Pierre Ossman
+2026-11-30T18:43:00.6720293Z [    1.586258] sdhci-pltfm: SDHCI platform and OF driver helper
+2026-11-30T18:43:00.6739330Z [    1.587744] hidraw: raw HID events driver (C) Jiri Kosina
+2026-11-30T18:43:00.6759072Z [    1.589678] usbcore: registered new interface driver usbhid
+2026-11-30T18:43:00.6771878Z [    1.591594] usbhid: USB HID core driver
+2026-11-30T18:43:00.6783892Z [    1.592995] ashmem: initialized
+2026-11-30T18:43:00.6800646Z [    1.594251] oprofile: using NMI timer interrupt.
+2026-11-30T18:43:00.6823898Z [    1.596620] xt_time: kernel timezone is -0000
+2026-11-30T18:43:00.6837944Z [    1.598192] Initializing XFRM netlink socket
+2026-11-30T18:43:00.6850011Z [    1.599485] NET: Registered protocol family 10
+2026-11-30T18:43:00.6871951Z [    1.601921] Segment Routing with IPv6
+2026-11-30T18:43:00.6880873Z [    1.602911] mip6: Mobile IPv6
+2026-11-30T18:43:00.6897637Z [    1.603788] sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+2026-11-30T18:43:00.6914142Z [    1.605637] NET: Registered protocol family 17
+2026-11-30T18:43:00.6929557Z [    1.607091] NET: Registered protocol family 15
+2026-11-30T18:43:00.6943871Z [    1.608641] NET: Registered protocol family 35
+2026-11-30T18:43:00.6960749Z [    1.610621] mce: Using 32 MCE banks
+2026-11-30T18:43:00.6973631Z [    1.611803] AVX2 version of gcm_enc/dec engaged.
+2026-11-30T18:43:00.6986172Z [    1.613002] AES CTR mode by8 optimization enabled
+2026-11-30T18:43:00.7020312Z [    1.614913] sched_clock: Marking stable (1595842681, 19068794)->(4988335333, -3373423858)
+2026-11-30T18:43:00.7035005Z [    1.617778] registered taskstats version 1
+2026-11-30T18:43:00.7047893Z [    1.619186] Loading compiled-in X.509 certificates
+2026-11-30T18:43:00.7060795Z [    1.620515] Key type ._fscrypt registered
+2026-11-30T18:43:00.7074719Z [    1.621766] Key type .fscrypt registered
+2026-11-30T18:43:00.7087756Z [    1.623134] Key type fscrypt-provisioning registered
+2026-11-30T18:43:00.7100327Z [    1.624495]   Magic number: 2:880:747
+2026-11-30T18:43:00.7128551Z [    1.626965] Freeing unused kernel image memory: 1492K
+2026-11-30T18:43:00.7143955Z [    1.628516] Write protecting the kernel read-only data: 18432k
+2026-11-30T18:43:00.7159758Z [    1.630339] Freeing unused kernel image memory: 2016K
+2026-11-30T18:43:00.7176758Z [    1.631745] Freeing unused kernel image memory: 412K
+2026-11-30T18:43:00.7192432Z [    1.633373] rodata_test: all tests were successful
+2026-11-30T18:43:00.7204750Z [    1.634904] Run /init as init process
+2026-11-30T18:43:00.7579215Z Detecting Android-x86...engine-cli: marker seen: "Run /init as init process"
+2026-11-30T18:43:00.7579595Z engine-cli: boot test passed
+2026-11-30T18:43:00.8334141Z ##[group]Run actions/upload-artifact@v4
+2026-11-30T18:43:00.8334391Z with:
+2026-11-30T18:43:00.8334568Z   name: engineos-boot-evidence
+2026-11-30T18:43:00.8334800Z   path: boot-output.txt
+2026-11-30T18:43:00.8334996Z   if-no-files-found: warn
+2026-11-30T18:43:00.8335191Z   compression-level: 6
+2026-11-30T18:43:00.8335368Z   overwrite: false
+2026-11-30T18:43:00.8335545Z   include-hidden-files: false
+2026-11-30T18:43:00.8335738Z env:
+2026-11-30T18:43:00.8335905Z   CACHE_ON_FAILURE: false
+2026-11-30T18:43:00.8336085Z   CARGO_INCREMENTAL: 0
+2026-11-30T18:43:00.8336271Z   CARGO_HOME: /home/runner/.cargo
+2026-11-30T18:43:00.8336476Z   CARGO_TERM_COLOR: always
+2026-11-30T18:43:00.8336667Z ##[endgroup]
+2026-11-30T18:43:00.9682357Z (node:3749) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-30T18:43:00.9683276Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-30T18:43:00.9719636Z With the provided path, there will be 1 file uploaded
+2026-11-30T18:43:00.9736682Z Artifact name is valid!
+2026-11-30T18:43:00.9743638Z Root directory input is valid!
+2026-11-30T18:43:01.3126203Z Beginning upload of artifact content to blob storage
+2026-11-30T18:43:01.3288735Z (node:3749) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-11-30T18:43:01.5357819Z Uploaded bytes 7445
+2026-11-30T18:43:01.5924946Z Finished uploading artifact content to blob storage!
+2026-11-30T18:43:01.5925911Z SHA256 digest of uploaded artifact zip is f212022ec87a6b9e7544a8e0e1340fc41be6ab329eef27623404ab68bfadbfa2
+2026-11-30T18:43:01.5926669Z Finalizing artifact upload
+2026-11-30T18:43:01.9870154Z Artifact engineos-boot-evidence.zip successfully finalized. Artifact ID 15409738385
+2026-11-30T18:43:01.9871079Z Artifact engineos-boot-evidence has been successfully uploaded! Final size is 7445 bytes. Artifact ID is 15409738385
+2026-11-30T18:43:01.9876246Z Artifact download URL: https://github.com/salo725/Engine01/actions/runs/46485802453/artifacts/15409738385
+2026-11-30T18:43:02.0041073Z Post job cleanup.
+2026-11-30T18:43:02.1012601Z ##[group]Cache Configuration
+2026-11-30T18:43:02.1013064Z Cache Provider:
+2026-11-30T18:43:02.1013440Z     github
+2026-11-30T18:43:02.1013682Z Workspaces:
+2026-11-30T18:43:02.1013978Z     /home/runner/work/Engine01/Engine01
+2026-11-30T18:43:02.1014245Z Cache Paths:
+2026-11-30T18:43:02.1014507Z     /home/runner/.cargo/bin
+2026-11-30T18:43:02.1014756Z     /home/runner/.cargo/.crates.toml
+2026-11-30T18:43:02.1014994Z     /home/runner/.cargo/.crates2.json
+2026-11-30T18:43:02.1015373Z     /home/runner/.cargo/registry
+2026-11-30T18:43:02.1015767Z     /home/runner/.cargo/git
+2026-11-30T18:43:02.1016174Z     /home/runner/work/Engine01/Engine01/target
+2026-11-30T18:43:02.1016452Z Restore Key:
+2026-11-30T18:43:02.1016650Z     v0-rust-boot-Linux-x64-30e4717d
+2026-11-30T18:43:02.1016864Z Cache Key:
+2026-11-30T18:43:02.1017048Z     v0-rust-boot-Linux-x64-30e4717d-c3402c0b
+2026-11-30T18:43:02.1017322Z .. Prefix:
+2026-11-30T18:43:02.1017637Z   - v0-rust-boot-Linux-x64
+2026-11-30T18:43:02.1017849Z .. Environment considered:
+2026-11-30T18:43:02.1018044Z   - Rust Versions:
+2026-11-30T18:43:02.1018333Z     - 1.100.0 x86_64-unknown-linux-gnu 0ef1bc386059596dada8fb65b50425aab2ea637a
+2026-11-30T18:43:02.1018719Z     - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+2026-11-30T18:43:02.1019034Z   - CARGO_INCREMENTAL
+2026-11-30T18:43:02.1019232Z .. Lockfiles considered:
+2026-11-30T18:43:02.1019458Z   - /home/runner/work/Engine01/Engine01/Cargo.lock
+2026-11-30T18:43:02.1019796Z   - /home/runner/work/Engine01/Engine01/crates/engine-bridge/Cargo.toml
+2026-11-30T18:43:02.1020164Z   - /home/runner/work/Engine01/Engine01/crates/engine-cli/Cargo.toml
+2026-11-30T18:43:02.1020526Z   - /home/runner/work/Engine01/Engine01/crates/engine-core/Cargo.toml
+2026-11-30T18:43:02.1020881Z   - /home/runner/work/Engine01/Engine01/crates/engine-image/Cargo.toml
+2026-11-30T18:43:02.1021238Z   - /home/runner/work/Engine01/Engine01/crates/engine-keymap/Cargo.toml
+2026-11-30T18:43:02.1021597Z   - /home/runner/work/Engine01/Engine01/crates/engine-ui/Cargo.toml
+2026-11-30T18:43:02.1021944Z   - /home/runner/work/Engine01/Engine01/crates/enginehelper/Cargo.toml
+2026-11-30T18:43:02.1022307Z   - /home/runner/work/Engine01/Engine01/rust-toolchain.toml
+2026-11-30T18:43:02.1022732Z ##[endgroup]
+2026-11-30T18:43:02.1022829Z 
+2026-11-30T18:43:04.6386122Z ... Cleaning /home/runner/work/Engine01/Engine01/target ...
+2026-11-30T18:43:04.6476416Z ... Cleaning cargo registry (cache-all-crates: false) ...
+2026-11-30T18:43:06.1451206Z ... Cleaning cargo/bin ...
+2026-11-30T18:43:06.1470791Z ... Cleaning cargo git cache ...
+2026-11-30T18:43:06.1474658Z ... Saving cache ...
+2026-11-30T18:43:06.1611547Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/Engine01/Engine01 --files-from manifest.txt --use-compress-program zstdmt
+2026-11-30T18:43:08.0144806Z Sent 11335715 of 145553443 (7.8%), 10.8 MBs/sec
+2026-11-30T18:43:09.0153500Z Sent 78444579 of 145553443 (53.9%), 37.4 MBs/sec
+2026-11-30T18:43:09.1313006Z Sent 145553443 of 145553443 (100.0%), 65.5 MBs/sec
+2026-11-30T18:43:09.3995586Z Post job cleanup.
+2026-11-30T18:43:09.4697972Z [command]/usr/bin/git version
+2026-11-30T18:43:09.4733631Z git version 2.56.1
+2026-11-30T18:43:09.4766591Z Temporarily overriding HOME='/home/runner/work/_temp/c894eb36-592e-48ae-a1cb-1f7a8597c1a4' before making global git config changes
+2026-11-30T18:43:09.4767690Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T18:43:09.4770655Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Engine01/Engine01
+2026-11-30T18:43:09.4810949Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T18:43:09.4845327Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T18:43:09.5133491Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T18:43:09.5161210Z http.https://github.com/.extraheader
+2026-11-30T18:43:09.5167989Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-11-30T18:43:09.5204570Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T18:43:09.5551294Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T18:43:09.5584253Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T18:43:09.5986694Z Cleaning up orphan processes
+2026-11-30T18:43:09.6272333Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
