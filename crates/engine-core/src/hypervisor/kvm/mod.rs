@@ -578,6 +578,14 @@ impl Vcpu for KvmVcpu {
         }
 
         // Phase 2 - install the 32-bit boot state while in protected mode.
+        //
+        // Nested-KVM hosts under Hyper-V/EVMCS have been observed to store
+        // this state corrupted: the segment granularity bit lands clear
+        // (with a 0xFFFFF limit CS collapses to 1 MiB and the kernel entry
+        // fetch at 0x100000 faults; with larger limits VM-entry is rejected
+        // outright with KVM_EXIT_FAIL_ENTRY 0x80000021). Set, read back and
+        // compare every architecturally meaningful field; re-set until the
+        // stored state is intact.
         let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
         // SAFETY: KVM_GET_SREGS fills the struct (now protected mode).
         unsafe {
@@ -613,14 +621,59 @@ impl Vcpu for KvmVcpu {
         sregs.cr4 = 0;
         sregs.efer = 0;
         sregs.cr8 = 0;
-        // SAFETY: KVM_SET_SREGS takes the filled struct.
-        unsafe {
-            ioctl(
-                self.fd.as_raw_fd(),
-                KVM_SET_SREGS,
-                &mut sregs as *mut _ as *mut c_void,
-            )
-            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_SREGS: {e}")))?;
+        fn sregs_ok(got: &KvmSregs, want: &KvmSregs) -> bool {
+            got.cs.matches(&want.cs)
+                && got.ds.matches(&want.ds)
+                && got.es.matches(&want.es)
+                && got.fs.matches(&want.fs)
+                && got.gs.matches(&want.gs)
+                && got.ss.matches(&want.ss)
+                && got.tr.matches(&want.tr)
+                && got.ldt.matches(&want.ldt)
+                && got.gdt.base == want.gdt.base
+                && got.gdt.limit == want.gdt.limit
+                && got.idt.base == want.idt.base
+                && got.idt.limit == want.idt.limit
+                && got.cr4 == want.cr4
+                && got.efer == want.efer
+        }
+        let mut attempts = 0u32;
+        loop {
+            // SAFETY: KVM_SET_SREGS takes the filled struct.
+            unsafe {
+                ioctl(
+                    self.fd.as_raw_fd(),
+                    KVM_SET_SREGS,
+                    &mut sregs as *mut _ as *mut c_void,
+                )
+                .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_SREGS: {e}")))?;
+            }
+            let mut got: KvmSregs = unsafe { std::mem::zeroed() };
+            // SAFETY: KVM_GET_SREGS fills the struct.
+            unsafe {
+                ioctl(
+                    self.fd.as_raw_fd(),
+                    KVM_GET_SREGS,
+                    &mut got as *mut _ as *mut c_void,
+                )
+                .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SREGS: {e}")))?;
+            }
+            if sregs_ok(&got, &sregs) {
+                break;
+            }
+            attempts += 1;
+            if attempts >= 10 {
+                return Err(CoreError::Hypervisor(format!(
+                    "KVM_SET_SREGS state does not round-trip after {attempts} attempts \
+                     (cs: g{} lim{:#x})",
+                    got.cs.g, got.cs.limit
+                )));
+            }
+            eprintln!(
+                "engine01: KVM_SET_SREGS stored corrupted state (attempt {attempts}, \
+                 cs g{} lim{:#x}); re-setting",
+                got.cs.g, got.cs.limit
+            );
         }
 
         let regs = KvmRegs {
