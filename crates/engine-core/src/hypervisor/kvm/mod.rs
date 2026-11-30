@@ -20,6 +20,9 @@ pub struct Kvm {
     vm: File,
     /// Size of the per-vCPU run area (from the system fd).
     run_mmap_size: usize,
+    /// The host-supported CPUID leaf set (system-level query), passed to
+    /// each vCPU via KVM_SET_CPUID2.
+    cpuid_buf: Vec<u8>,
 }
 
 impl Kvm {
@@ -49,15 +52,31 @@ impl Kvm {
         // SAFETY: the fd was freshly created by KVM_CREATE_VM and is now
         // owned by this File.
         let vm = unsafe { File::from_raw_fd(vm_fd) };
-        // The run-area size is a SYSTEM-level ioctl (it must not be called
-        // on a VM or vCPU fd - that returns EINVAL).
+        // The run-area size and the supported CPUID are SYSTEM-level
+        // ioctls (they must not be called on a VM or vCPU fd - EINVAL).
         let run_mmap_size = ioctl0(dev.as_raw_fd(), KVM_GET_VCPU_MMAP_SIZE)
             .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_VCPU_MMAP_SIZE: {e}")))?
             as usize;
+        const MAX_ENTRIES: usize = 256;
+        let mut cpuid_buf = vec![
+            0u8;
+            std::mem::size_of::<KvmCpuid2Header>()
+                + MAX_ENTRIES * std::mem::size_of::<KvmCpuidEntry2>()
+        ];
+        {
+            let hdr = cpuid_buf.as_mut_ptr() as *mut KvmCpuid2Header;
+            // SAFETY: buffer is MAX_ENTRIES large, so KVM's list always fits.
+            unsafe {
+                (*hdr).nent = MAX_ENTRIES as u32;
+                ioctl(dev.as_raw_fd(), KVM_GET_SUPPORTED_CPUID, hdr.cast())
+                    .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SUPPORTED_CPUID: {e}")))?;
+            }
+        }
         Ok(Kvm {
             dev,
             vm,
             run_mmap_size,
+            cpuid_buf,
         })
     }
 
@@ -157,7 +176,12 @@ impl Hypervisor for Kvm {
         }
         // SAFETY: the fd was freshly created and is now owned by this File.
         let fd = unsafe { File::from_raw_fd(r) };
-        Ok(Box::new(KvmVcpu::new(fd, id, self.run_mmap_size)?))
+        Ok(Box::new(KvmVcpu::new(
+            fd,
+            id,
+            self.run_mmap_size,
+            &self.cpuid_buf,
+        )?))
     }
 }
 
@@ -185,6 +209,8 @@ pub struct KvmVcpu {
     run_area: *mut u8,
     run_size: usize,
     pending: Option<Pending>,
+    /// The host-supported CPUID leaf set (system-level query).
+    cpuid_buf: Vec<u8>,
 }
 
 // SAFETY: the mmap'd run area is exclusively used by this vCPU; KVM
@@ -192,8 +218,8 @@ pub struct KvmVcpu {
 unsafe impl Send for KvmVcpu {}
 
 impl KvmVcpu {
-    fn new(fd: File, id: u32, run_size: usize) -> Result<KvmVcpu> {
-        // `run_size` comes from the system fd at Kvm::new time.
+    fn new(fd: File, id: u32, run_size: usize, cpuid_buf: &[u8]) -> Result<KvmVcpu> {
+        // `run_size` and `cpuid_buf` come from the system fd at Kvm::new time.
         // SAFETY: mmap of the vcpu run area with KVM's reported size.
         let ptr = unsafe {
             libc::mmap(
@@ -217,6 +243,7 @@ impl KvmVcpu {
             run_area: ptr as *mut u8,
             run_size,
             pending: None,
+            cpuid_buf: cpuid_buf.to_vec(),
         })
     }
 

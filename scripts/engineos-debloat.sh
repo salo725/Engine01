@@ -53,9 +53,10 @@ echo "ro.sf.lcd_density=240"        | sudo tee -a "$BP" >/dev/null
 
 echo "== Rebuilding system.img =="
 sudo rm -f "$IMG"
-# size: measured contents + headroom, rounded to 4 MiB
-SIZE_KB=$(sudo du -sk "$ROOT" | awk '{print int(($1 + 4096) / 4) * 4}')
-sudo mkfs.ext4 -q -F -L system -b 4096 "$IMG" "$((SIZE_KB))"
+# mkfs takes the size in BLOCKS (4 KiB here), not KB: contents + 64 MiB headroom
+SIZE_KB=$(sudo du -sk "$ROOT" | awk '{print int($1 + 65536)}')
+BLOCKS=$(( SIZE_KB / 4 ))
+sudo mkfs.ext4 -q -F -L system -b 4096 "$IMG" "$BLOCKS"
 MNT2="$(mktemp -d)"
 sudo mount -o loop "$IMG" "$MNT2"
 sudo cp -a "$ROOT/." "$MNT2/"

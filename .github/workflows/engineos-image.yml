@@ -64,10 +64,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: engineos-9.0-r2-gaming
-          path: out/engineos-9.0-r2-gaming.tar.gz
+          path: work/out/engineos-9.0-r2-gaming.tar.gz
 
       - name: Attach to release (on release)
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: out/engineos-9.0-r2-gaming.tar.gz
+          files: work/out/engineos-9.0-r2-gaming.tar.gz

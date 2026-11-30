@@ -20,7 +20,7 @@ cp "$SRC/system.img" "$DISKROOT/system.img"
 cp "$ISO/kernel" "$DISKROOT/kernel"
 cp "$ISO/initrd.img" "$DISKROOT/initrd.img"
 cp "$ISO/ramdisk.img" "$DISKROOT/ramdisk.img"
-[ -f "$ISO/system.sfs" ] && cp "$ISO/system.sfs" "$DISKROOT/" || true
+# (system.sfs is the ISO transport; the debloated ext4 system.img replaces it)
 mkdir -p "$WORK/diskroot/data"
 
 SIZE_KB=$(du -sk "$WORK/diskroot" | awk '{print int(($1 + 8192) / 4) * 4}')
