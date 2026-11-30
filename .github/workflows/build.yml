@@ -97,7 +97,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Check KVM
         run: |
-          ls -la /dev/kvm || (sudo apt-get update && sudo apt-get install -y cpu-checker && sudo kvm-ok || true)
+          ls -la /dev/kvm
+          # GitHub runners ship /dev/kvm as 0660 root:kvm; grant access so the
+          # tests and the boot test can use it (desktop users: add yourself
+          # to the kvm group instead).
+          sudo chmod 666 /dev/kvm || true
       - name: Build engine-cli
         run: cargo build --release -p engine-cli --features engine-core/kvm
       - name: Fetch a test kernel (Debian netboot - rolling-stable URL)
@@ -115,6 +119,7 @@ jobs:
           # Real end-to-end engine validation: our own VMM boots a real Linux
           # kernel on GitHub's KVM-enabled runner and the console must report
           # the kernel banner.
+          sudo chmod 666 /dev/kvm || true
           KERNEL=$(find netboot -name 'linux' -path '*netboot*' | head -1)
           INITRD=$(find netboot -name 'initrd.gz' -path '*netboot*' | head -1)
           dd if=/dev/zero of=data.img bs=1M count=64 status=none

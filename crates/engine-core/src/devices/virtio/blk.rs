@@ -41,21 +41,31 @@ pub struct Blk {
     pub metrics: Arc<BlkMetrics>,
 }
 
-/// Positional host file access (read_at/write_at on both platforms).
-#[cfg(unix)]
-use std::os::unix::fs::FileExt;
-#[cfg(windows)]
-use std::os::windows::fs::FileExt;
+/// Positional host file access on both platforms (pread/pwrite semantics).
 struct HostFile {
     file: std::fs::File,
 }
 
 impl HostFile {
+    #[cfg(unix)]
     fn read_at(&self, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
+        use std::os::unix::fs::FileExt;
         self.file.read_at(buf, off)
     }
+    #[cfg(windows)]
+    fn read_at(&self, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
+        use std::os::windows::fs::FileExt;
+        self.file.seek_read(buf, off)
+    }
+    #[cfg(unix)]
     fn write_at(&self, buf: &[u8], off: u64) -> std::io::Result<usize> {
+        use std::os::unix::fs::FileExt;
         self.file.write_at(buf, off)
+    }
+    #[cfg(windows)]
+    fn write_at(&self, buf: &[u8], off: u64) -> std::io::Result<usize> {
+        use std::os::windows::fs::FileExt;
+        self.file.seek_write(buf, off)
     }
     fn flush(&self) -> std::io::Result<()> {
         self.file.sync_data()

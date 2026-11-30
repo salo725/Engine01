@@ -65,6 +65,17 @@ impl EngineApp {
     /// Create the app.
     pub fn new(cc: &eframe::CreationContext<'_>) -> EngineApp {
         theme::install(&cc.egui_ctx);
+        // Headless (Xvfb) environments can misdetect the display scale and
+        // render zoomed; ENGINE01_SCALE overrides it (1.0 = pixel-perfect).
+        let detected = cc.egui_ctx.pixels_per_point();
+        let scale = std::env::var("ENGINE01_SCALE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(detected);
+        if (scale - detected).abs() > f32::EPSILON {
+            cc.egui_ctx.set_pixels_per_point(scale);
+            eprintln!("engine01: pixels_per_point {detected} -> {scale} (ENGINE01_SCALE)");
+        }
         let cfg = AppConfig::load();
         let adb_port = cfg.network.adb_host_port;
         let mut rt = VmRuntime::new(adb_port);
