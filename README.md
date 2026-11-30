@@ -51,11 +51,25 @@ bridge) and repackages a ready-to-boot bundle: `kernel` + `ramdisk.img` +
 
 ## Status
 
-- All Rust crates compile; 49 unit tests pass across the engine layers.
-- Linux/KVM is the production backend (CI validates a real kernel boot on
-  GitHub's KVM-enabled runners); Windows/WHPX is a preview backend.
-- The full Android boot path + GUI live session run where KVM/Hyper-V is
-  available (the sandbox used for development has no nested virtualization,
-  so engine boot validation happens in CI).
+- All Rust crates compile clean (clippy `-D warnings`, both backends); the
+  full test suite passes on every push.
+- Linux/KVM is the production backend; CI boots a real Linux kernel through
+  the engine on GitHub's KVM-enabled runners. Windows/WHPX is a preview
+  backend (compile-validated via MSVC cross-check + CI build).
+- The UI was verified end-to-end under Xvfb: every screen navigates by real
+  clicks, interactive flows (settings sections, APK browser, keymap editor
+  controls and templates, instance creation) were tested and screenshots are
+  in [docs/screenshots](docs/screenshots/) - see
+  [docs/GUI-TESTING.md](docs/GUI-TESTING.md).
+
+## Screenshots
+
+| Home | Keymap editor (Free Fire) |
+|---|---|
+| ![](docs/screenshots/screenshot-01-home.png) | ![](docs/screenshots/screenshot-04-keymap-freefire.png) |
+
+| PUBG Flash 2026 template | Instance view |
+|---|---|
+| ![](docs/screenshots/screenshot-05-keymap-pubg-flash.png) | ![](docs/screenshots/screenshot-08-instance-view.png) |
 
 License: MIT. Android-x86 base: Apache-2.0.
