@@ -38,6 +38,31 @@ sudo umount "$MNT"
 cp "$ISO/kernel" "$OUT/kernel"
 cp "$ISO/initrd.img" "$OUT/ramdisk.img"
 
+# --- Engine01 diagnostic: dump the guest ioport resource tree ------------
+# The guest kernel logs "PCI: Fatal: No config space access function
+# found": its CONF1 probe bails at request_region(0xCF8, 8) - something
+# claimed 0xCF8-0xCFF before arch_initcall(pci_arch_init). The holder's
+# name lives in /proc/ioports, which only the guest can read. Append a
+# cpio overlay (the kernel unpacks concatenated archives) with a patched
+# /init that dumps /proc/ioports and /proc/iomem to the serial console
+# right after it mounts /proc - the linger console tail then shows who
+# owns 0xCF8.
+RD="$OUT/ramdisk.img"
+if gzip -t "$RD" 2>/dev/null; then
+  mkdir -p "$WORK/rdpatch"
+  ( cd "$WORK/rdpatch" && gzip -dc "$RD" | cpio -idm --quiet init ) || true
+  if [ -f "$WORK/rdpatch/init" ] && grep -q 'mount -t proc' "$WORK/rdpatch/init"; then
+    sed -i '/mount -t proc/a # Engine01 diagnostic: ioport resource tree (who holds 0xCF8?)\nbusybox cat /proc/ioports 2>/dev/null\necho "--- iomem:"\nbusybox cat /proc/iomem 2>/dev/null' "$WORK/rdpatch/init"
+    if grep -q 'Engine01 diagnostic' "$WORK/rdpatch/init"; then
+      ( cd "$WORK/rdpatch" && echo init | cpio -o -H newc --quiet | gzip -9 ) > "$WORK/rd-overlay.cpio.gz"
+      cat "$RD" "$WORK/rd-overlay.cpio.gz" > "$RD.new" && mv "$RD.new" "$RD"
+      echo "== initrd diagnostic patch (ioports dump) applied =="
+    fi
+  else
+    echo "!! initrd /init not patchable (no 'mount -t proc' anchor)" >&2
+  fi
+fi
+
 # data template: small empty ext4
 dd if=/dev/zero of="$OUT/data-template.img" bs=1M count=256 status=none
 mkfs.ext4 -q -F -L EngineData "$OUT/data-template.img"

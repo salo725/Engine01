@@ -123,11 +123,11 @@ jobs:
         run: |
           mkdir -p /tmp/rd && cd /tmp/rd
           gzip -dc "$GITHUB_WORKSPACE/engineos-9.0-r2-gaming/ramdisk.img" | cpio -it --quiet > /tmp/rd-list.txt || true
-          echo "--- archive entries: $(wc -l < /tmp/rd-list.txt)"
-          echo "--- virtio/block modules in the initrd:"
-          grep -iE 'virtio|block' /tmp/rd-list.txt | head -15 || echo "NO virtio/block module entries"
-          echo "--- modules.dep present:"
-          grep -c 'modules.dep' /tmp/rd-list.txt || true
+          echo "--- archive entries ($(wc -l < /tmp/rd-list.txt)):"
+          cat /tmp/rd-list.txt
+          echo "--- overlay entries (patched init):"
+          gzip -dc "$GITHUB_WORKSPACE/engineos-9.0-r2-gaming/ramdisk.img" | cpio -idm --quiet init 2>/dev/null || true
+          grep -n "Engine01 diagnostic\|mount -t proc\|mdev" init 2>/dev/null | head -8 || echo "init not extracted"
 
       - name: Boot EngineOS through the engine
         run: |

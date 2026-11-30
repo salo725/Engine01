@@ -15,6 +15,13 @@ use std::time::Instant;
 /// `SLP_EN` bit in the PM1a control register.
 const SLP_EN: u16 = 1 << 13;
 
+/// `SCI_EN` bit in the PM1a control register. Hardware-owned: set when the
+/// machine enters ACPI mode (ACPI_ENABLE written to the SMI command port),
+/// cleared on ACPI_DISABLE. The OS never writes it directly - the kernel's
+/// `acpi_enable()` polls it after the SMI write and aborts ACPI mode with
+/// "Hardware did not enter ACPI mode" when it never sets.
+const SCI_EN: u16 = 1;
+
 /// ACPI PM registers.
 pub struct AcpiPm {
     /// Whether the guest switched the machine to ACPI mode.
@@ -65,8 +72,10 @@ impl PioDevice for AcpiPm {
                 // 0xA0 = ACPI_ENABLE, 0xA1 = ACPI_DISABLE
                 if value == 0xA0 {
                     self.acpi_enabled.store(true, Ordering::Relaxed);
+                    self.pm1a_cnt |= SCI_EN;
                 } else if value == 0xA1 {
                     self.acpi_enabled.store(false, Ordering::Relaxed);
+                    self.pm1a_cnt &= !SCI_EN;
                 }
             }
             PM1A_CNT_PORT => {
@@ -74,7 +83,8 @@ impl PioDevice for AcpiPm {
                 if v & SLP_EN != 0 {
                     self.poweroff.store(true, Ordering::Relaxed);
                 }
-                self.pm1a_cnt = v;
+                // SCI_EN is hardware-owned and survives OS control writes
+                self.pm1a_cnt = (self.pm1a_cnt & SCI_EN) | (v & !SCI_EN);
             }
             _ => {}
         }
@@ -99,5 +109,32 @@ mod tests {
         let mut pm = AcpiPm::new();
         pm.pio_write(PM1A_CNT_PORT, 2, (1 << 13) as u32);
         assert!(pm.poweroff.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn acpi_enable_sets_sci_en() {
+        // the kernel writes ACPI_ENABLE to the SMI command port and then
+        // polls PM1a_CNT bit 0; without it ACPI mode never comes up
+        let mut pm = AcpiPm::new();
+        assert_eq!(pm.pio_read(PM1A_CNT_PORT, 2) & 1, 0, "SCI_EN starts clear");
+        pm.pio_write(SMI_CMD_PORT, 1, 0xA0);
+        assert_eq!(
+            pm.pio_read(PM1A_CNT_PORT, 2) & 1,
+            1,
+            "ACPI_ENABLE sets SCI_EN"
+        );
+        // and it survives an OS control write (e.g. SLP_TYP for suspend)
+        pm.pio_write(PM1A_CNT_PORT, 2, 0x1C00);
+        assert_eq!(
+            pm.pio_read(PM1A_CNT_PORT, 2) & 1,
+            1,
+            "SCI_EN is hardware-owned"
+        );
+        pm.pio_write(SMI_CMD_PORT, 1, 0xA1);
+        assert_eq!(
+            pm.pio_read(PM1A_CNT_PORT, 2) & 1,
+            0,
+            "ACPI_DISABLE clears SCI_EN"
+        );
     }
 }
