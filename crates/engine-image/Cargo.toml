@@ -1,0 +1,15 @@
+[package]
+name = "engine-image"
+description = "EngineOS image management: manifest, download with mirror fallback and verification, ISO extraction, bundle import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ureq = { workspace = true }
+sha2 = { workspace = true }
+tar = "0.4"
+flate2 = "1"

@@ -1,0 +1,18 @@
+[package]
+name = "engine-core"
+description = "Engine01 virtualization core: KVM/WHPX hypervisor backend, x86 boot protocol, ACPI, device model (virtio, PS/2, VBE, serial), mini-NAT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libc = { workspace = true, optional = true }
+serde = { workspace = true }
+
+[features]
+default = []
+# Linux KVM backend
+kvm = ["dep:libc"]
+# Windows Hyper-V Platform (WHPX) backend - preview
+whpx = []

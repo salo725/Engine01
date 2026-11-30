@@ -1,0 +1,10 @@
+/target
+Cargo.lock.orig
+*.log
+.DS_Store
+images/
+instances/
+*.iso
+*.img
+*.qcow2
+download/

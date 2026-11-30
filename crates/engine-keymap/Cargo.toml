@@ -1,0 +1,11 @@
+[package]
+name = "engine-keymap"
+description = "Keyboard mapping: profiles, scancode tables, game templates (Free Fire, PUBG Mobile, PUBG Flash 2026)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

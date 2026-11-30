@@ -1,0 +1,278 @@
+//! The embedded guest display: renders the VBE framebuffer as a texture,
+//! aspect-fit, with the emulator toolbar (volume, vibration, rotate,
+//! screenshot, fullscreen) and the touch overlay.
+
+use crate::app::EngineApp;
+use crate::theme;
+use egui::{Color32, ColorImage, TextureOptions, Ui};
+
+/// Display view state.
+pub struct DisplayView {
+    tex: Option<egui::TextureHandle>,
+    screenshot_dir: std::path::PathBuf,
+    overlay: bool,
+}
+
+impl DisplayView {
+    /// New view.
+    pub fn new() -> DisplayView {
+        DisplayView {
+            tex: None,
+            screenshot_dir: default_screens_dir(),
+            overlay: false,
+        }
+    }
+
+    /// Render.
+    pub fn show(&mut self, ui: &mut Ui, app: &mut EngineApp) {
+        // ---- toolbar --------------------------------------------------------
+        ui.horizontal(|ui| {
+            if !app.rt.is_running() {
+                theme::caption(ui, "Instance not running - start it from Home.");
+            } else {
+                if theme::ghost_button(ui, "⏸ Pause").clicked() {
+                    app.rt.pause();
+                }
+                if theme::danger_button(ui, "■ Stop").clicked() {
+                    app.rt.stop();
+                }
+                ui.separator();
+                if ui.button("Vol −").clicked() {
+                    let v = app.cfg.audio.volume.saturating_sub(1);
+                    app.cfg.audio.volume = v;
+                    app.cfg.save();
+                    if let Some(m) = &app.rt.machine {
+                        let _ = m;
+                    }
+                    apply_volume(app);
+                }
+                if ui.button("Vol +").clicked() {
+                    let v = (app.cfg.audio.volume + 1).min(15);
+                    app.cfg.audio.volume = v;
+                    app.cfg.save();
+                    apply_volume(app);
+                }
+                if ui.button("Vibrate").clicked() {
+                    vibrate(app);
+                }
+                ui.separator();
+                if ui.button("Screenshot").clicked() {
+                    self.screenshot(app);
+                }
+                ui.separator();
+                ui.checkbox(&mut app.cfg.input.capture_keyboard, "Capture keyboard")
+                    .on_hover_text("Route keyboard/mouse to the guest while focused");
+                if app.cfg.input.capture_keyboard {
+                    let s = app.rt.profile.as_ref().map(|p| p.game.clone());
+                    theme::caption(
+                        ui,
+                        &format!("profile: {}", s.unwrap_or_else(|| "none".into())),
+                    );
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.checkbox(&mut self.overlay, "Overlay")
+                        .on_hover_text("Show keymap buttons over the game");
+                });
+            }
+        });
+        ui.add_space(8.0);
+
+        let Some(m) = app.rt.machine.as_ref().map(|h| h.clone()) else {
+            theme::card().show(ui, |ui| {
+                ui.set_min_height(ui.available_height() - 10.0);
+                ui.vertical_centered(|ui| {
+                    ui.add_space(60.0);
+                    ui.label(
+                        egui::RichText::new("No instance running")
+                            .strong()
+                            .size(18.0)
+                            .color(theme::DIM),
+                    );
+                    ui.add_space(8.0);
+                    if theme::accent_button(ui, "▶ Start Instance").clicked() {
+                        if let Some(inst) = app.cfg.active_instance().cloned() {
+                            match app.rt.start(&app.cfg, &inst) {
+                                Ok(()) => {}
+                                Err(e) => app.rt.toast(e, crate::runtime::ToastKind::Error),
+                            }
+                        }
+                    }
+                });
+            });
+            return;
+        };
+
+        // ---- framebuffer -----------------------------------------------------
+        let (w, h, bpp) = m.screen_mode();
+        if bpp != 32 {
+            ui.label("unsupported framebuffer format");
+            return;
+        }
+        let stride = w as usize * 4;
+        let vram = m.vram();
+
+        let tex = self.tex.get_or_insert_with(|| {
+            ui.ctx().load_texture(
+                "guest-display",
+                ColorImage::new([w as usize, h as usize], Color32::BLACK),
+                TextureOptions::LINEAR,
+            )
+        });
+        {
+            let mut img = ColorImage::new([w as usize, h as usize], Color32::BLACK);
+            let pixels = img.pixels.as_mut_slice();
+            for row in 0..h as usize {
+                let src = &vram[row * stride..row * stride + stride];
+                let dst = &mut pixels[row * w as usize..(row + 1) * w as usize];
+                for (d, s4) in dst.iter_mut().zip(src.chunks_exact(4)) {
+                    // guest VBE: B,G,R,X -> egui RGBA (unmultiplied)
+                    *d = Color32::from_rgba_unmultiplied(s4[2], s4[1], s4[0], 255);
+                }
+            }
+            tex.set(img, TextureOptions::LINEAR);
+        }
+
+        // aspect-fit the display
+        let avail = ui.available_size();
+        let scale = (avail.x / w as f32).min(avail.y / h as f32);
+        let size = egui::vec2(w as f32 * scale, h as f32 * scale);
+        let img_rect = ui
+            .allocate_exact_size(size, egui::Sense::click_and_drag())
+            .0;
+        ui.painter().image(
+            tex.id(),
+            img_rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+
+        // ---- touch overlay ---------------------------------------------------
+        if self.overlay {
+            if let Some(p) = &app.rt.profile {
+                for b in &p.buttons {
+                    let center = egui::pos2(
+                        img_rect.left() + b.x * img_rect.width(),
+                        img_rect.top() + b.y * img_rect.height(),
+                    );
+                    let r = b.size * img_rect.height() / 2.0;
+                    let circle = egui::Rect::from_center_size(center, egui::vec2(r * 2.0, r * 2.0));
+                    let color = Color32::from_rgba_unmultiplied(0, 217, 255, 60);
+                    ui.painter().circle_filled(center, r, color);
+                    ui.painter().circle_stroke(
+                        center,
+                        r,
+                        egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(0, 217, 255, 160)),
+                    );
+                    ui.painter().text(
+                        center,
+                        egui::Align2::CENTER_CENTER,
+                        format!("{}\n{}", b.label, b.key),
+                        egui::FontId::proportional(11.0),
+                        Color32::from_rgba_unmultiplied(230, 235, 245, 220),
+                    );
+                    let _ = circle;
+                }
+            }
+        }
+
+        // ---- click-to-touch on the display ------------------------------------
+        let response = ui.interact(
+            img_rect,
+            ui.id().with("guest-touch"),
+            egui::Sense::click_and_drag(),
+        );
+        if app.cfg.input.capture_keyboard {
+            if let Some(pos) = response.interact_pointer_pos() {
+                if img_rect.contains(pos) {
+                    let nx = (pos.x - img_rect.left()) / img_rect.width();
+                    let ny = (pos.y - img_rect.top()) / img_rect.height();
+                    if response.drag_started() || response.clicked() {
+                        app.rt.touch(nx, ny, true);
+                    }
+                    if response.dragged() {
+                        app.rt.touch(nx, ny, true);
+                    }
+                    if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                        app.rt.touch(nx, ny, false);
+                    }
+                }
+            }
+        }
+    }
+
+    fn screenshot(&mut self, app: &mut EngineApp) {
+        let Some(m) = &app.rt.machine else {
+            return;
+        };
+        let (w, h, _bpp) = m.screen_mode();
+        let stride = w as usize * 4;
+        let vram = m.vram();
+        let dir = &self.screenshot_dir;
+        let _ = std::fs::create_dir_all(dir);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let path = dir.join(format!("engine01-{ts}.ppm"));
+        // PPM (P6) is dependency-free; PNG via ADB screencap is also available
+        let mut out = Vec::with_capacity(54 + w as usize * h as usize * 3);
+        out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
+        for row in 0..h as usize {
+            for px in vram[row * stride..row * stride + stride].chunks_exact(4) {
+                out.extend_from_slice(&[px[2], px[1], px[0]]);
+            }
+        }
+        match std::fs::write(&path, out) {
+            Ok(()) => app.rt.toast(
+                format!("screenshot saved: {}", path.display()),
+                crate::runtime::ToastKind::Ok,
+            ),
+            Err(e) => app.rt.toast(
+                format!("screenshot failed: {e}"),
+                crate::runtime::ToastKind::Error,
+            ),
+        }
+    }
+}
+
+impl Default for DisplayView {
+    fn default() -> Self {
+        DisplayView::new()
+    }
+}
+
+fn default_screens_dir() -> std::path::PathBuf {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".into());
+    std::path::PathBuf::from(home)
+        .join("Pictures")
+        .join("Engine01")
+}
+
+fn apply_volume(app: &mut EngineApp) {
+    let v = if app.cfg.audio.mute {
+        0
+    } else {
+        app.cfg.audio.volume
+    };
+    let port = app.cfg.network.adb_host_port;
+    if app.rt.is_running() {
+        std::thread::spawn(move || {
+            if let Ok(mut adb) = engine_bridge::AdbClient::connect(port) {
+                let _ = adb.set_volume(v);
+            }
+        });
+    }
+}
+
+fn vibrate(app: &mut EngineApp) {
+    let port = app.cfg.network.adb_host_port;
+    if app.rt.is_running() {
+        std::thread::spawn(move || {
+            if let Ok(mut adb) = engine_bridge::AdbClient::connect(port) {
+                let _ = adb.vibrate(300);
+            }
+        });
+    }
+}

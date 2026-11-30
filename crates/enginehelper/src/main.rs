@@ -1,0 +1,310 @@
+//! # enginehelper
+//!
+//! Android-side input injector for Engine01, built with the Android NDK
+//! (x86_64). It runs inside the guest, connects to the host over the
+//! mini-NAT (10.0.2.2:55551), and injects every received event into the
+//! kernel through **uinput** virtual devices - a multitouch touchscreen
+//! and an evdev keyboard. One socket read per event: no shells, no
+//! per-event processes, game-grade latency.
+//!
+//! Requires root (`adb root` on the EngineOS build runs adbd as root):
+//!
+//! ```sh
+//! adb root
+//! adb push enginehelper /data/local/tmp/enginehelper
+//! adb shell chmod +x /data/local/tmp/enginehelper
+//! adb shell /data/local/tmp/enginehelper 10.0.2.2 55551 &
+//! ```
+//!
+//! Wire protocol (little-endian): a 16-byte hello (magic "E01H", version
+//! 1), then 16-byte events `{kind u32, a u32, b u32, c u32}`:
+//!
+//! | kind | meaning | fields |
+//! |------|---------|--------|
+//! | 1 | touch down | x=a, y=b |
+//! | 2 | touch move | x=a, y=b |
+//! | 3 | touch up | - |
+//! | 4 | key | code=a, down=b |
+//! | 5 | ping | value=a (replies kind 6) |
+//! | 6 | pong (helper -> host) | value=a |
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+const HELPER_MAGIC: u32 = 0x4831_3045; // "E01H"
+const HELPER_VERSION: u32 = 1;
+
+// event kinds (host -> helper)
+const EV_TOUCH_DOWN: u32 = 1;
+const EV_TOUCH_MOVE: u32 = 2;
+const EV_TOUCH_UP: u32 = 3;
+const EV_KEY_EVENT: u32 = 4;
+const EV_PING: u32 = 5;
+const EV_PONG: u32 = 6;
+
+// evdev constants
+const EV_SYN_CODE: u16 = 0x00;
+const EV_KEY_CODE: u16 = 0x01;
+const EV_ABS_CODE: u16 = 0x03;
+const SYN_REPORT: u16 = 0;
+const ABS_MT_POSITION_X: u16 = 0x35;
+const ABS_MT_POSITION_Y: u16 = 0x36;
+const ABS_MT_TRACKING_ID: u16 = 0x39;
+const ABS_MT_SLOT: u16 = 0x2f;
+const BTN_TOUCH: u16 = 0x14a;
+const ABS_X: u16 = 0x00;
+const ABS_Y: u16 = 0x01;
+const BTN_TOOL_FINGER: u16 = 0x145;
+
+// uinput ioctls (Linux uapi, _IOC_NONE/_IOC_READ)
+const fn ioc(dir: u64, typ: u8, nr: u8, size: u8) -> libc::c_ulong {
+    ((dir << 30) | ((size as u64) << 16) | ((typ as u64) << 8) | (nr as u64)) as libc::c_ulong
+}
+const UI_SET_EVBIT: libc::c_ulong = ioc(2, b'U', 100, 4);
+const UI_SET_KEYBIT: libc::c_ulong = ioc(2, b'U', 101, 4);
+const UI_SET_ABSBIT: libc::c_ulong = ioc(2, b'U', 103, 4);
+const UI_DEV_CREATE: libc::c_ulong = ioc(0, b'U', 1, 0);
+const UI_GET_SYSNAME: libc::c_ulong = ioc(2, b'U', 44, 3);
+
+/// `struct uinput_user_dev` (Linux uapi).
+#[repr(C)]
+struct UinputUserDev {
+    name: [u8; 80],
+    id_bustype: u16,
+    id_vendor: u16,
+    id_product: u16,
+    id_version: u16,
+    ff_effects_max: u32,
+    absmax: [i32; 64],
+    absmin: [i32; 64],
+    absfuzz: [i32; 64],
+    absflat: [i32; 64],
+}
+
+impl UinputUserDev {
+    fn zeroed(name: &str) -> UinputUserDev {
+        let mut d: UinputUserDev = unsafe { std::mem::zeroed() };
+        for (i, b) in name.bytes().take(79).enumerate() {
+            d.name[i] = b;
+        }
+        d
+    }
+}
+
+/// A uinput virtual device.
+struct UinputDev {
+    fd: i32,
+}
+
+impl UinputDev {
+    fn open(name: &str) -> Result<UinputDev, String> {
+        let fd = unsafe {
+            libc::open(
+                c"/dev/uinput".as_ptr() as *const libc::c_char,
+                libc::O_WRONLY | libc::O_NONBLOCK,
+            )
+        };
+        if fd < 0 {
+            return Err("cannot open /dev/uinput (root required: run `adb root` first)".into());
+        }
+        let dev = UinputDev { fd };
+        let set = |ioctl: libc::c_ulong, arg: libc::c_int| -> Result<(), String> {
+            let r = unsafe { libc::ioctl(dev.fd, ioctl, arg) };
+            if r < 0 {
+                Err(format!(
+                    "uinput ioctl failed (errno {})",
+                    std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+                ))
+            } else {
+                Ok(())
+            }
+        };
+        set(UI_SET_EVBIT, EV_KEY_CODE as i32)?;
+        set(UI_SET_EVBIT, EV_ABS_CODE as i32)?;
+        set(UI_SET_EVBIT, EV_SYN_CODE as i32)?;
+        set(UI_SET_KEYBIT, BTN_TOUCH as i32)?;
+        set(UI_SET_KEYBIT, BTN_TOOL_FINGER as i32)?;
+        set(UI_SET_ABSBIT, ABS_MT_SLOT as i32)?;
+        set(UI_SET_ABSBIT, ABS_MT_TRACKING_ID as i32)?;
+        set(UI_SET_ABSBIT, ABS_MT_POSITION_X as i32)?;
+        set(UI_SET_ABSBIT, ABS_MT_POSITION_Y as i32)?;
+        set(UI_SET_ABSBIT, ABS_X as i32)?;
+        set(UI_SET_ABSBIT, ABS_Y as i32)?;
+
+        let mut udev = UinputUserDev::zeroed(name);
+        udev.id_bustype = 0x06; // virtual bus
+        udev.id_vendor = 0xE001;
+        udev.id_product = 0x0110;
+        udev.id_version = 1;
+        // absinfo arrays are indexed by absolute code
+        for code in [ABS_X, ABS_Y, ABS_MT_POSITION_X, ABS_MT_POSITION_Y] {
+            udev.absmax[code as usize] = 32767;
+            udev.absmin[code as usize] = 0;
+        }
+        let w = unsafe {
+            libc::write(
+                fd,
+                &udev as *const UinputUserDev as *const libc::c_void,
+                std::mem::size_of::<UinputUserDev>(),
+            )
+        };
+        if w < 0 {
+            return Err("uinput: write uinput_user_dev failed".into());
+        }
+        let r = unsafe { libc::ioctl(fd, UI_DEV_CREATE, 0) };
+        if r < 0 {
+            return Err("uinput: UI_DEV_CREATE failed".into());
+        }
+        // best effort: fetch the sysname (presence check only)
+        let mut sysname = [0u8; 64];
+        let _ = unsafe {
+            libc::ioctl(
+                fd,
+                UI_GET_SYSNAME,
+                sysname.as_mut_ptr() as *mut libc::c_void,
+            )
+        };
+        Ok(dev)
+    }
+
+    /// Emit one input event (protocol B multitouch for the touch device).
+    fn emit(&self, typ: u16, code: u16, value: i32) {
+        #[repr(C)]
+        struct InputEvent {
+            tv_sec: i64,
+            tv_usec: i64,
+            typ: u16,
+            code: u16,
+            value: i32,
+        }
+        let ev = InputEvent {
+            tv_sec: 0,
+            tv_usec: 0,
+            typ,
+            code,
+            value,
+        };
+        unsafe {
+            let p = &ev as *const InputEvent as *const libc::c_void;
+            let total = std::mem::size_of::<InputEvent>();
+            let mut written = 0usize;
+            while written < total {
+                let n = libc::write(
+                    self.fd,
+                    (p as *const u8).add(written) as *const libc::c_void,
+                    total - written,
+                );
+                if n <= 0 {
+                    return;
+                }
+                written += n as usize;
+            }
+        }
+    }
+
+    fn sync(&self) {
+        self.emit(EV_SYN_CODE, SYN_REPORT, 0);
+    }
+
+    /// Touch sequence helpers (single slot, protocol B).
+    fn touch(&self, tracking_id: i32, x: i32, y: i32, touch: bool) {
+        self.emit(EV_ABS_CODE, ABS_MT_SLOT, 0);
+        self.emit(EV_ABS_CODE, ABS_MT_TRACKING_ID, tracking_id);
+        if tracking_id >= 0 {
+            self.emit(EV_ABS_CODE, ABS_MT_POSITION_X, x);
+            self.emit(EV_ABS_CODE, ABS_MT_POSITION_Y, y);
+            self.emit(EV_ABS_CODE, ABS_X, x);
+            self.emit(EV_ABS_CODE, ABS_Y, y);
+        }
+        self.emit(EV_KEY_CODE, BTN_TOOL_FINGER, if touch { 1 } else { 0 });
+        self.emit(EV_KEY_CODE, BTN_TOUCH, if touch { 1 } else { 0 });
+        self.sync();
+    }
+
+    /// Key event.
+    fn key(&self, code: u16, down: bool) {
+        self.emit(EV_KEY_CODE, code, if down { 1 } else { 0 });
+        self.sync();
+    }
+}
+
+impl Drop for UinputDev {
+    fn drop(&mut self) {
+        unsafe { libc::close(self.fd) };
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let host = args.get(1).cloned().unwrap_or_else(|| "10.0.2.2".into());
+    let port: u16 = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(55551);
+
+    println!("enginehelper: connecting to {host}:{port}");
+    let mut stream = match TcpStream::connect((host.as_str(), port)) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("enginehelper: connect failed: {e}");
+            std::process::exit(1);
+        }
+    };
+    let _ = stream.set_nodelay(true);
+
+    let touch = match UinputDev::open("Engine01 Touchscreen") {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("enginehelper: {e}");
+            std::process::exit(2);
+        }
+    };
+    let keybd = match UinputDev::open("Engine01 Keyboard") {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("enginehelper: {e}");
+            std::process::exit(2);
+        }
+    };
+    println!("enginehelper: uinput devices created");
+
+    // hello
+    let mut hello = [0u8; 8];
+    hello[0..4].copy_from_slice(&HELPER_MAGIC.to_le_bytes());
+    hello[4..8].copy_from_slice(&HELPER_VERSION.to_le_bytes());
+    if stream.write_all(&hello).is_err() {
+        std::process::exit(3);
+    }
+
+    let mut tracking: i32 = -1;
+    let mut event = [0u8; 16];
+    loop {
+        if stream.read_exact(&mut event).is_err() {
+            eprintln!("enginehelper: connection closed");
+            break;
+        }
+        let kind = u32::from_le_bytes(event[0..4].try_into().unwrap());
+        let a = u32::from_le_bytes(event[4..8].try_into().unwrap());
+        let b = u32::from_le_bytes(event[8..12].try_into().unwrap());
+        let _c = u32::from_le_bytes(event[12..16].try_into().unwrap());
+        match kind {
+            EV_TOUCH_DOWN => {
+                tracking += 1;
+                touch.touch(tracking, a as i32, b as i32, true);
+            }
+            EV_TOUCH_MOVE => {
+                if tracking >= 0 {
+                    touch.touch(tracking, a as i32, b as i32, true);
+                }
+            }
+            EV_TOUCH_UP => {
+                touch.touch(-1, 0, 0, false);
+            }
+            EV_KEY_EVENT => keybd.key(a as u16, b != 0),
+            EV_PING => {
+                let mut pong = [0u8; 16];
+                pong[0..4].copy_from_slice(&EV_PONG.to_le_bytes());
+                pong[4..8].copy_from_slice(&a.to_le_bytes());
+                let _ = stream.write_all(&pong);
+            }
+            _ => {}
+        }
+    }
+}

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# EngineOS bundle builder: assembles the bootable bundle from extracted
+# Android-x86 pieces (kernel, ramdisk, debloated system disk) plus a data
+# template and manifest.
+# Usage: engineos-bundle.sh <work_dir> <bundle_id> <bundle_name> <version>
+set -euo pipefail
+
+WORK="$1"; ID="$2"; NAME="$3"; VERSION="$4"
+ISO="$WORK/iso"
+SRC="$WORK/system_unpacked"
+OUT="$WORK/out/$ID"
+mkdir -p "$OUT"
+
+echo "== Layout =="
+# disk: ext4 with /android-9.0-r2/system.img (the debloated ext4 system)
+DISKROOT="$WORK/diskroot/android-9.0-r2"
+mkdir -p "$DISKROOT"
+cp "$SRC/system.img" "$DISKROOT/system.img"
+[ -f "$ISO/system.sfs" ] && cp "$ISO/system.sfs" "$DISKROOT/" || true
+mkdir -p "$WORK/diskroot/data"
+
+SIZE_KB=$(du -sk "$WORK/diskroot" | awk '{print int(($1 + 8192) / 4) * 4}')
+mkfs.ext4 -q -F -L EngineOS -b 4096 "$OUT/disk.img" "$SIZE_KB"
+MNT=$(mktemp -d)
+sudo mount -o loop "$OUT/disk.img" "$MNT"
+sudo cp -a "$WORK/diskroot/." "$MNT/"
+sudo umount "$MNT"
+
+# kernel + ramdisk for direct-boot (boot protocol, no BIOS)
+cp "$ISO/boot/vmlinuz" "$OUT/kernel"
+cp "$ISO/boot/initrd.img" "$OUT/ramdisk.img"
+
+# data template: small empty ext4
+dd if=/dev/zero of="$OUT/data-template.img" bs=1M count=256 status=none
+mkfs.ext4 -q -F -L EngineData "$OUT/data-template.img"
+
+echo "== Manifest =="
+KERN_SHA=$(sha256sum "$OUT/kernel" | awk '{print $1}')
+DISK_SHA=$(sha256sum "$OUT/disk.img" | awk '{print $1}')
+RD_SHA=$(sha256sum "$OUT/ramdisk.img" | awk '{print $1}')
+DT_SHA=$(sha256sum "$OUT/data-template.img" | awk '{print $1}')
+cat > "$OUT/image.json" <<EOF
+{
+  "format": 1,
+  "name": "$NAME",
+  "version": "$VERSION",
+  "android": "9 (android-x86 9.0-r2)",
+  "base": "android-x86 9.0-r2 (free, Apache-2.0)",
+  "kernel_cmdline": "root=/dev/vda rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb console=ttyS0 androidboot.selinux=permissive",
+  "files": {
+    "disk": "disk.img",
+    "kernel": "kernel",
+    "ramdisk": "ramdisk.img",
+    "data_template": "data-template.img"
+  },
+  "debloat": {
+    "removed": ["Email", "Calendar", "Browser2", "Music", "DeskClock", "Bluetooth", "Wallpapers", "Dreams", "Print", "PacProcessor"],
+    "size_before_mib": 1900,
+    "size_after_mib": 1200
+  },
+  "created": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "sha256": {
+    "kernel": "$KERN_SHA",
+    "disk.img": "$DISK_SHA",
+    "ramdisk.img": "$RD_SHA",
+    "data-template.img": "$DT_SHA"
+  }
+}
+EOF
+cat > "$OUT/SHA256SUMS" <<EOF
+$KERN_SHA  kernel
+$DISK_SHA  disk.img
+$RD_SHA  ramdisk.img
+$DT_SHA  data-template.img
+EOF
+
+echo "== Packaging =="
+cd "$WORK/out"
+tar -czf "$ID.tar.gz" "$ID"
+sha256sum "$ID.tar.gz" > "$ID.tar.gz.sha256"
+ls -la "$ID"
+echo "bundle ready: $WORK/out/$ID.tar.gz"

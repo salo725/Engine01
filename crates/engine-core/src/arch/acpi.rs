@@ -1,0 +1,213 @@
+//! Minimal ACPI tables (RSDP / XSDT / RSDT / FACP / MADT / DSDT).
+//!
+//! Just enough for a modern Linux/Android-x86 kernel: local APIC entries
+//! for every vCPU, one IO-APIC, the IRQ0->GSI2 override, a PM1a control
+//! block for power-off and a PM timer for a stable clocksource. All tables
+//! are planted in the low BIOS area at 0xF_0000 and are checksummed.
+
+use crate::consts::*;
+use crate::error::Result;
+use crate::guestmem::GuestMemory;
+
+/// Addresses of the individual tables inside the low BIOS area.
+const RSDP_ADDR: u64 = ACPI_TABLES_ADDR + 0x000;
+const RSDT_ADDR: u64 = ACPI_TABLES_ADDR + 0x200;
+const XSDT_ADDR: u64 = ACPI_TABLES_ADDR + 0x300;
+const FACP_ADDR: u64 = ACPI_TABLES_ADDR + 0x400;
+const MADT_ADDR: u64 = ACPI_TABLES_ADDR + 0x800;
+const DSDT_ADDR: u64 = ACPI_TABLES_ADDR + 0x1000;
+
+/// Standard ACPI table header (36 bytes).
+struct SdtHeader {
+    sig: [u8; 4],
+    body: Vec<u8>,
+}
+
+impl SdtHeader {
+    fn new(sig: &[u8; 4], body: Vec<u8>) -> SdtHeader {
+        SdtHeader { sig: *sig, body }
+    }
+
+    fn length(&self) -> usize {
+        36 + self.body.len()
+    }
+
+    /// Serialize with the checksum byte patched.
+    fn to_bytes(&self) -> Vec<u8> {
+        let len = self.length();
+        let mut out = Vec::with_capacity(len);
+        out.extend_from_slice(&self.sig);
+        out.extend_from_slice(&(len as u32).to_le_bytes());
+        out.push(1); // revision
+        out.push(0); // checksum placeholder
+        out.extend_from_slice(b"ENGINE"); // OEM id (6)
+        out.extend_from_slice(b"ENGINE01"); // OEM table id (8)
+        out.extend_from_slice(&1u32.to_le_bytes()); // OEM revision
+        out.extend_from_slice(b"ENGN"); // creator id
+        out.extend_from_slice(&1u32.to_le_bytes()); // creator revision
+        out.extend_from_slice(&self.body);
+        let sum = out.iter().map(|b| *b as u32).sum::<u32>();
+        out[9] = (0u32.wrapping_sub(sum)) as u8;
+        out
+    }
+}
+
+/// Install all firmware tables into guest memory.
+pub fn install(mem: &GuestMemory, vcpu_count: u32) -> Result<()> {
+    // ---- FACP (FADT v1.0, 128 bytes) --------------------------------------
+    let mut f = Vec::with_capacity(128);
+    f.extend_from_slice(&0u32.to_le_bytes()); // firmware_ctrl (FACS): none
+    f.extend_from_slice(&(DSDT_ADDR as u32).to_le_bytes()); // DSDT
+    f.push(0); // INT_MODEL: PIC
+    f.push(0); // reserved
+    f.extend_from_slice(&9u16.to_le_bytes()); // SCI_INT: 9
+    f.extend_from_slice(&(SMI_CMD_PORT as u32).to_le_bytes()); // SMI_CMD
+    f.push(0xA0); // ACPI_ENABLE
+    f.push(0xA1); // ACPI_DISABLE
+    f.extend_from_slice(&0u8.to_le_bytes()); // S4BIOS_REQ
+    f.extend_from_slice(&0u8.to_le_bytes()); // PSTATE_CNT
+    f.extend_from_slice(&(PM1A_EVT_PORT as u32).to_le_bytes()); // PM1a_EVT_BLK
+    f.extend_from_slice(&0u32.to_le_bytes()); // PM1b_EVT_BLK
+    f.extend_from_slice(&(PM1A_CNT_PORT as u32).to_le_bytes()); // PM1a_CNT_BLK
+    f.extend_from_slice(&0u32.to_le_bytes()); // PM1b_CNT_BLK
+    f.extend_from_slice(&0u32.to_le_bytes()); // PM2_CNT_BLK
+    f.extend_from_slice(&(PM_TIMER_PORT as u32).to_le_bytes()); // PM_TMR_BLK
+    f.extend_from_slice(&0u32.to_le_bytes()); // GPE0_BLK
+    f.extend_from_slice(&0u32.to_le_bytes()); // GPE1_BLK
+    f.push(4); // PM1_EVT_LEN
+    f.push(2); // PM1_CNT_LEN
+    f.push(0); // PM2_CNT_LEN
+    f.push(4); // PM_TMR_LEN
+    f.push(0); // GPE0_BLK_LEN
+    f.push(0); // GPE1_BLK_LEN
+    f.push(0); // GPE1_BASE
+    f.push(0); // CST_CNT
+    f.extend_from_slice(&101u16.to_le_bytes()); // P_LVL2_LAT
+    f.extend_from_slice(&1001u16.to_le_bytes()); // P_LVL3_LAT
+    f.extend_from_slice(&0u16.to_le_bytes()); // FLUSH_SIZE
+    f.extend_from_slice(&0u16.to_le_bytes()); // FLUSH_STRIDE
+    f.push(0); // DUTY_OFFSET
+    f.push(0); // DUTY_WIDTH
+    f.push(0); // DAY_ALRM
+    f.push(0); // MON_ALRM
+    f.push(0x32); // CENTURY (RTC century register)
+    f.push(0); // reserved (FADT v1 has no IAPC_BOOT_ARCH)
+    f.extend_from_slice(&0u32.to_le_bytes()); // FLAGS
+                                              // pad the body to 92 bytes -> 128-byte FADT v1 total
+    debug_assert_eq!(f.len(), 78);
+    while f.len() < 92 {
+        f.push(0);
+    }
+    let facp = SdtHeader::new(b"FACP", f).to_bytes();
+    mem.write(FACP_ADDR, &facp)?;
+
+    // ---- MADT --------------------------------------------------------------
+    let mut m: Vec<u8> = Vec::new();
+    // local APIC entries (one per vCPU)
+    for i in 0..vcpu_count {
+        m.push(0); // type: processor local APIC
+        m.push(8); // length
+        m.push(i as u8); // ACPI processor id
+        m.push(i as u8); // APIC id
+        m.extend_from_slice(&1u32.to_le_bytes()); // flags: enabled
+    }
+    // IO APIC
+    m.push(1); // type: IO APIC
+    m.push(12); // length
+    m.push(8); // IO APIC id
+    m.push(0); // reserved
+    m.extend_from_slice(&0xFEC0_0000u32.to_le_bytes()); // address
+    m.extend_from_slice(&0u32.to_le_bytes()); // gsi base
+                                              // IRQ0 -> GSI 2 override (standard PC)
+    m.push(2); // type: interrupt source override
+    m.push(10); // length
+    m.push(0); // bus: ISA
+    m.push(0); // source irq 0
+    m.extend_from_slice(&2u32.to_le_bytes()); // gsi 2
+    m.extend_from_slice(&0u16.to_le_bytes()); // flags: conforms to bus
+    let madt = SdtHeader::new(b"APIC", m).to_bytes();
+    mem.write(MADT_ADDR, &madt)?;
+
+    // ---- DSDT (_S5 package for clean ACPI power-off) -----------------------
+    let dsdt_body: [u8; 18] = [
+        0x10, 0x0C, 0x5F, 0x53, 0x42, 0x5F, // Scope(\_SB)
+        0x08, 0x5F, 0x53, 0x35, 0x5F, // Name(_S5_, ...)
+        0x12, 0x05, 0x04, // PkgLen=5, NumElements=4
+        0x00, 0x00, 0x00, 0x00, // four ZeroOp (SLP_TYP values)
+    ];
+    let dsdt = SdtHeader::new(b"DSDT", dsdt_body.to_vec()).to_bytes();
+    mem.write(DSDT_ADDR, &dsdt)?;
+
+    // ---- RSDT / XSDT --------------------------------------------------------
+    let rsdt_body: Vec<u8> = [
+        (FACP_ADDR as u32).to_le_bytes(),
+        (MADT_ADDR as u32).to_le_bytes(),
+    ]
+    .concat();
+    let rsdt = SdtHeader::new(b"RSDT", rsdt_body).to_bytes();
+    mem.write(RSDT_ADDR, &rsdt)?;
+
+    let xsdt_body: Vec<u8> = [FACP_ADDR.to_le_bytes(), MADT_ADDR.to_le_bytes()].concat();
+    let xsdt = SdtHeader::new(b"XSDT", xsdt_body).to_bytes();
+    mem.write(XSDT_ADDR, &xsdt)?;
+
+    // ---- RSDP (v2) ----------------------------------------------------------
+    let mut rsdp = [0u8; 36];
+    rsdp[0..8].copy_from_slice(&RSDP_SIGNATURE);
+    rsdp[8] = 0; // checksum (first 20 bytes)
+    rsdp[9..15].copy_from_slice(b"ENGINE"); // OEM id
+    rsdp[15] = 2; // ACPI 2.0
+    rsdp[16..20].copy_from_slice(&(RSDT_ADDR as u32).to_le_bytes());
+    rsdp[20..24].copy_from_slice(&36u32.to_le_bytes()); // length
+    rsdp[24..32].copy_from_slice(&XSDT_ADDR.to_le_bytes());
+    let sum20: u32 = rsdp[..20].iter().map(|b| *b as u32).sum();
+    rsdp[8] = (0u32.wrapping_sub(sum20)) as u8;
+    let sum36: u32 = rsdp.iter().map(|b| *b as u32).sum();
+    rsdp[32] = (0u32.wrapping_sub(sum36)) as u8; // extended checksum
+    mem.write(RSDP_ADDR, &rsdp)?;
+
+    Ok(())
+}
+
+/// Address of the RSDP (for debugging/tests).
+pub fn rsdp_addr() -> u64 {
+    RSDP_ADDR
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tables_are_valid() {
+        let mem = GuestMemory::new(512).unwrap();
+        install(&mem, 2).unwrap();
+        // RSDP present and checksummed
+        let mut sig = [0u8; 8];
+        mem.read(rsdp_addr(), &mut sig).unwrap();
+        assert_eq!(&sig, b"RSD PTR ");
+        let mut tbl = [0u8; 36];
+        mem.read(rsdp_addr(), &mut tbl).unwrap();
+        let s: u32 = tbl.iter().map(|b| *b as u32).sum::<u32>() & 0xFF;
+        assert_eq!(s, 0, "RSDP checksum wrong");
+        // FACP at the pointer stored in the RSDT entry
+        let rsdt_addr = u32::from_le_bytes(tbl[16..20].try_into().unwrap()) as u64;
+        let mut hdr = [0u8; 36];
+        mem.read(rsdt_addr, &mut hdr).unwrap();
+        assert_eq!(&hdr[0..4], b"RSDT");
+        let len = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) as usize;
+        assert_eq!(len, 36 + 8);
+        // checksum covers the whole table (header + entries)
+        let mut whole = vec![0u8; len];
+        mem.read(rsdt_addr, &mut whole).unwrap();
+        let s: u32 = whole.iter().map(|b| *b as u32).sum::<u32>() & 0xFF;
+        assert_eq!(s, 0, "RSDT checksum wrong");
+        // MADT lists 2 vCPUs
+        let mut madt_hdr = [0u8; 44];
+        mem.read(MADT_ADDR, &mut madt_hdr).unwrap();
+        assert_eq!(&madt_hdr[0..4], b"APIC");
+        // body starts at 36: first entry type 0, len 8
+        assert_eq!(madt_hdr[36], 0);
+        assert_eq!(madt_hdr[37], 8);
+    }
+}

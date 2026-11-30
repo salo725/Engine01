@@ -1,0 +1,99 @@
+//! Hypervisor abstraction.
+//!
+//! Two backends implement these traits:
+//!
+//! * `kvm` (Linux) - talks to `/dev/kvm` directly with hand-written ioctls.
+//!   Production backend; validated by the CI boot test on GitHub's
+//!   KVM-enabled Ubuntu runners.
+//! * `whpx` (Windows) - Windows Hypervisor Platform, preview backend.
+//!
+//! The backend is deliberately tiny: create a VM, map guest RAM, create
+//! vCPUs, raise IRQ lines, and run vCPU loops until they exit on something
+//! only userspace can answer (PIO/MMIO/MSR). Everything else - devices, the
+//! PCI bus, virtio, networking - is shared userspace code.
+
+#[cfg(feature = "kvm")]
+pub mod kvm;
+
+#[cfg(feature = "whpx")]
+pub mod whpx;
+
+use crate::error::Result;
+
+/// A vCPU exit that userspace must resolve before running again.
+#[derive(Debug, Clone)]
+pub enum VcpuExit {
+    /// Guest executed `HLT` (all vCPUs halted => machine is idle).
+    Hlt,
+    /// Guest wrote to an I/O port. `value` is right-aligned; `size` in bytes.
+    IoOut { port: u16, size: u8, value: u32 },
+    /// Guest read from an I/O port; answer with [`ExitReply::Value`].
+    IoIn { port: u16, size: u8 },
+    /// Guest wrote to an MMIO address.
+    MmioWrite { gpa: u64, size: u8, value: u64 },
+    /// Guest read from an MMIO address; answer with [`ExitReply::Value`].
+    MmioRead { gpa: u64, size: u8 },
+    /// Guest executed `RDMSR`; answer with [`ExitReply::Value`].
+    Rdmsr { msr: u32 },
+    /// Guest executed `WRMSR` (accepted; advanced automatically).
+    Wrmsr { msr: u32, value: u64 },
+    /// Triple fault / reset vector - machine is done.
+    Shutdown,
+    /// System event (e.g. power-off requested by ACPI).
+    SystemEvent(u32),
+    /// `KVM_RUN` was interrupted by a signal; re-run.
+    Interrupted,
+    /// Interrupt-window exit (re-run).
+    IrqWindow,
+    /// Something we cannot recover from.
+    Fail(String),
+}
+
+/// Reply to the previous exit.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum ExitReply {
+    #[default]
+    None,
+    /// Value read on behalf of the guest (IoIn / MmioRead / Rdmsr).
+    Value(u64),
+}
+
+/// A virtual machine: memory slots, vCPUs and IRQ lines.
+pub trait Hypervisor: Send {
+    /// Human-readable backend name.
+    fn name(&self) -> &'static str;
+
+    /// Map a host buffer at `gpa` into guest physical memory.
+    fn set_user_memory(&mut self, slot: u32, gpa: u64, size: u64, host: *mut u8) -> Result<()>;
+
+    /// Create the in-kernel interrupt controller (no-op where the backend
+    /// emulates the PIC in userspace).
+    fn create_irqchip(&mut self) -> Result<()>;
+
+    /// Create the in-kernel PIT (no-op for userspace backends).
+    fn create_pit(&mut self) -> Result<()>;
+
+    /// Set the level of a GSI line.
+    fn set_irq_line(&self, gsi: u32, level: bool) -> Result<()>;
+
+    /// Create the vCPU with the given index.
+    fn create_vcpu(&mut self, id: u32) -> Result<Box<dyn Vcpu>>;
+
+    /// Optional: enable unimplemented-MSR exits (WHPX).
+    fn configure(&mut self, _vcpu_count: u32) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// A virtual CPU.
+pub trait Vcpu: Send {
+    /// Run until an exit userspace must handle.
+    fn run(&mut self, reply: ExitReply) -> Result<VcpuExit>;
+
+    /// Install initial protected-mode register state for kernel entry.
+    /// `rip` is the kernel entry, `rsi` points at `struct boot_params`.
+    fn set_boot_state(&mut self, rip: u64, rsi: u64, gdt_base: u64, gdt_len: u16) -> Result<()>;
+
+    /// CPU index.
+    fn id(&self) -> u32;
+}

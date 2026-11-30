@@ -1,0 +1,23 @@
+[package]
+name = "engine-cli"
+description = "Headless Engine01 runner (CI boot tests, power users)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "engine-cli"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+engine-core = { path = "../engine-core", features = ["kvm"] }
+engine-image = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+engine-core = { path = "../engine-core", features = ["whpx"] }
+engine-image = { workspace = true }

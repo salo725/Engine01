@@ -1,0 +1,73 @@
+name: EngineOS Gaming Image
+
+# Builds the debloated, gaming-optimized EngineOS image from a 100% free
+# pre-built Android-x86 base - no 300GB AOSP build required.
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+concurrency:
+  group: engineos-image
+
+jobs:
+  build:
+    name: Build EngineOS 9.0-r2 Gaming
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            p7zip-full squashfs-tools genext2fs e2fsprogs zstd wget xz-utils
+
+      - name: Cache Android-x86 ISO
+        uses: actions/cache@v4
+        with:
+          path: android-x86_64-9.0-r2.iso
+          key: android-x86-9.0-r2-md5-e9ba997cede7bf3514d2ba3e624ff767
+
+      - name: Download Android-x86 9.0-r2 (100% free, Apache-2.0)
+        run: |
+          if [ ! -f android-x86_64-9.0-r2.iso ]; then
+            wget -q --show-progress \
+              "https://downloads.sourceforge.net/project/android-x86/Release%209.0/android-x86_64-9.0-r2.iso" \
+              -O android-x86_64-9.0-r2.iso
+          fi
+          echo "e9ba997cede7bf3514d2ba3e624ff767  android-x86_64-9.0-r2.iso" | md5sum -c -
+          ls -la android-x86_64-9.0-r2.iso
+
+      - name: Extract base system
+        run: |
+          mkdir -p work/iso
+          7z x -y -owork/iso android-x86_64-9.0-r2.iso >/dev/null
+          ls work/iso
+          # system.sfs is a squashfs wrapper around the ext4 system.img
+          unsquashfs -d work/system_unpacked work/iso/system.sfs
+          ls -la work/system_unpacked
+
+      - name: Debloat for gaming
+        run: |
+          bash scripts/engineos-debloat.sh work/system_unpacked/system.img
+
+      - name: Build the EngineOS bundle
+        run: |
+          bash scripts/engineos-bundle.sh work \
+            engineos-9.0-r2-gaming \
+            "EngineOS 9.0-r2 Gaming" \
+            "9.0-r2-gaming.1"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineos-9.0-r2-gaming
+          path: out/engineos-9.0-r2-gaming.tar.gz
+
+      - name: Attach to release (on release)
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/engineos-9.0-r2-gaming.tar.gz

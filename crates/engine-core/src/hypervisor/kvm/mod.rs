@@ -1,0 +1,611 @@
+//! KVM backend (Linux).
+//!
+//! A compact VMM: one VM fd, one vCPU fd per virtual processor, flat guest
+//! RAM mapped as (at most) two memory slots, in-kernel PIC/IO-APIC/PIT,
+//! and a userspace run loop that answers PIO/MMIO/MSR exits.
+
+mod sys;
+
+use crate::error::{CoreError, Result};
+use crate::hypervisor::{ExitReply, Hypervisor, Vcpu, VcpuExit};
+use std::fs::{File, OpenOptions};
+use std::os::raw::c_void;
+use std::os::unix::io::{AsRawFd, FromRawFd};
+
+use sys::*;
+
+/// A KVM-backed virtual machine (system fd + VM fd).
+pub struct Kvm {
+    dev: File,
+    vm: File,
+}
+
+impl Kvm {
+    /// Create a KVM-backed virtual machine.
+    pub fn new() -> Result<Kvm> {
+        let dev = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/kvm")
+            .map_err(|e| {
+                CoreError::Hypervisor(format!(
+                    "cannot open /dev/kvm: {e} (is the host KVM-enabled? nested virt?)"
+                ))
+            })?;
+        let ver = ioctl0(dev.as_raw_fd(), KVM_GET_API_VERSION)
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_API_VERSION: {e}")))?;
+        if ver != 12 {
+            return Err(CoreError::Hypervisor(format!(
+                "unexpected KVM API version {ver} (expected 12)"
+            )));
+        }
+        let vm_fd = ioctl0(dev.as_raw_fd(), KVM_CREATE_VM)
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_CREATE_VM: {e}")))?;
+        if vm_fd < 0 {
+            return Err(CoreError::Hypervisor("KVM_CREATE_VM failed".into()));
+        }
+        // SAFETY: the fd was freshly created by KVM_CREATE_VM and is now
+        // owned by this File.
+        let vm = unsafe { File::from_raw_fd(vm_fd) };
+        Ok(Kvm { dev, vm })
+    }
+
+    /// Whether the host supports a capability.
+    pub fn check_extension(&self, cap: u32) -> bool {
+        // SAFETY: KVM_CHECK_EXTENSION takes an integer capability argument.
+        let r = unsafe {
+            libc::ioctl(
+                self.dev.as_raw_fd(),
+                KVM_CHECK_EXTENSION,
+                cap as libc::c_int,
+            )
+        };
+        r > 0
+    }
+}
+
+impl Hypervisor for Kvm {
+    fn name(&self) -> &'static str {
+        "KVM"
+    }
+
+    fn set_user_memory(&mut self, slot: u32, gpa: u64, size: u64, host: *mut u8) -> Result<()> {
+        if size == 0 {
+            return Ok(());
+        }
+        let mut region = KvmUserspaceMemoryRegion {
+            slot,
+            flags: 0,
+            guest_phys_addr: gpa,
+            memory_size: size,
+            userspace_addr: host as u64,
+        };
+        // SAFETY: `region` is a valid kvm_userspace_memory_region; `host`
+        // points to a live allocation of `size` bytes for the VM's lifetime.
+        // SAFETY: `region` is a valid kvm_userspace_memory_region.
+        unsafe {
+            ioctl(
+                self.vm.as_raw_fd(),
+                KVM_SET_USER_MEMORY_REGION,
+                &mut region as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_USER_MEMORY_REGION: {e}")))?;
+        }
+        Ok(())
+    }
+
+    fn create_irqchip(&mut self) -> Result<()> {
+        ioctl0(self.vm.as_raw_fd(), KVM_CREATE_IRQCHIP)
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_CREATE_IRQCHIP: {e}")))?;
+        let mut pit = KvmPitConfig {
+            flags: 0,
+            pad: [0; 15],
+        };
+        // SAFETY: `pit` is a valid kvm_pit_config.
+        unsafe {
+            ioctl(
+                self.vm.as_raw_fd(),
+                KVM_CREATE_PIT2,
+                &mut pit as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_CREATE_PIT2: {e}")))?;
+        }
+        Ok(())
+    }
+
+    fn create_pit(&mut self) -> Result<()> {
+        // Created together with the irqchip above.
+        Ok(())
+    }
+
+    fn set_irq_line(&self, gsi: u32, level: bool) -> Result<()> {
+        let mut irq = KvmIrqLevel {
+            irq: gsi,
+            level: if level { 1 } else { 0 },
+        };
+        // SAFETY: `irq` is a valid kvm_irq_level.
+        unsafe {
+            ioctl(
+                self.vm.as_raw_fd(),
+                KVM_IRQ_LINE,
+                &mut irq as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_IRQ_LINE: {e}")))?;
+        }
+        Ok(())
+    }
+
+    fn create_vcpu(&mut self, id: u32) -> Result<Box<dyn Vcpu>> {
+        // SAFETY: KVM_CREATE_VCPU takes the vcpu id; returns a fresh fd.
+        let r = unsafe { libc::ioctl(self.vm.as_raw_fd(), KVM_CREATE_VCPU, id as libc::c_ulong) };
+        if r < 0 {
+            return Err(CoreError::Hypervisor(format!(
+                "KVM_CREATE_VCPU: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        // SAFETY: the fd was freshly created and is now owned by this File.
+        let fd = unsafe { File::from_raw_fd(r) };
+        Ok(Box::new(KvmVcpu::new(fd, id)?))
+    }
+}
+
+/// Pending userspace reply target after an in/out/mmio/rdmsr exit.
+enum Pending {
+    /// Single or string PIO: elements live at `data_offset` in the run area.
+    Io {
+        is_write: bool,
+        port: u16,
+        size: u8,
+        count: u32,
+        data_offset: u64,
+        idx: u32,
+    },
+    /// MMIO read: value goes to the `mmio.data` field.
+    Mmio { size: u8 },
+    /// RDMSR: value goes to the `msr.data` field.
+    Msr,
+}
+
+/// One virtual CPU backed by a KVM vCPU fd and its run area.
+pub struct KvmVcpu {
+    fd: File,
+    id: u32,
+    run_area: *mut u8,
+    run_size: usize,
+    pending: Option<Pending>,
+}
+
+// SAFETY: the mmap'd run area is exclusively used by this vCPU; KVM
+// synchronizes guest RAM accesses through the memory slots.
+unsafe impl Send for KvmVcpu {}
+
+impl KvmVcpu {
+    fn new(fd: File, id: u32) -> Result<KvmVcpu> {
+        let run_size = ioctl0(fd.as_raw_fd(), KVM_GET_VCPU_MMAP_SIZE)
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_VCPU_MMAP_SIZE: {e}")))?
+            as usize;
+        // SAFETY: mmap of the vcpu run area with KVM's reported size.
+        let ptr = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                run_size,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED,
+                fd.as_raw_fd(),
+                0,
+            )
+        };
+        if ptr == libc::MAP_FAILED {
+            return Err(CoreError::Hypervisor(format!(
+                "mmap vcpu run area: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        Ok(KvmVcpu {
+            fd,
+            id,
+            run_area: ptr as *mut u8,
+            run_size,
+            pending: None,
+        })
+    }
+
+    fn exit_reason(&self) -> u32 {
+        unsafe { read_u32(self.run_area, 8) }
+    }
+
+    fn io_exit(&self) -> (bool, u8, u16, u32, u64) {
+        unsafe {
+            let direction = *self.run_area.add(IO_DIRECTION_OFF);
+            let size = *self.run_area.add(IO_SIZE_OFF);
+            let port = read_u16(self.run_area, IO_PORT_OFF);
+            let count = read_u32(self.run_area, IO_COUNT_OFF);
+            let data_offset = read_u64(self.run_area, IO_DATA_OFF);
+            (direction == KVM_EXIT_IO_OUT, size, port, count, data_offset)
+        }
+    }
+
+    fn read_io_value(&self, data_offset: u64, idx: u32, size: u8) -> u32 {
+        let off = data_offset as usize + idx as usize * size as usize;
+        unsafe {
+            match size {
+                1 => *self.run_area.add(off) as u32,
+                2 => read_u16(self.run_area, off) as u32,
+                _ => read_u32(self.run_area, off),
+            }
+        }
+    }
+
+    fn write_io_value(&self, data_offset: u64, idx: u32, size: u8, value: u64) {
+        let off = data_offset as usize + idx as usize * size as usize;
+        unsafe {
+            match size {
+                1 => *self.run_area.add(off) = value as u8,
+                2 => write_u16(self.run_area, off, value as u16),
+                _ => write_u32(self.run_area, off, value as u32),
+            }
+        }
+    }
+
+    fn mmio_exit(&self) -> (u64, [u8; 8], u8, bool) {
+        unsafe {
+            let gpa = read_u64(self.run_area, MMIO_PHYS_OFF);
+            let mut data = [0u8; 8];
+            for (i, b) in data.iter_mut().enumerate() {
+                *b = *self.run_area.add(MMIO_DATA_OFF + i);
+            }
+            let len = read_u32(self.run_area, MMIO_LEN_OFF) as u8;
+            let is_write = *self.run_area.add(MMIO_IS_WRITE_OFF) != 0;
+            (gpa, data, len, is_write)
+        }
+    }
+
+    fn write_mmio_reply(&self, value: u64, size: u8) {
+        unsafe {
+            for i in 0..size as usize {
+                *self.run_area.add(MMIO_DATA_OFF + i) = (value >> (8 * i)) as u8;
+            }
+        }
+    }
+
+    fn msr_exit(&self) -> (u32, u64) {
+        unsafe {
+            let index = read_u32(self.run_area, MSR_INDEX_OFF);
+            let data = read_u64(self.run_area, MSR_DATA_OFF);
+            (index, data)
+        }
+    }
+
+    fn write_msr_reply(&self, value: u64) {
+        unsafe {
+            write_u64(self.run_area, MSR_DATA_OFF, value);
+            *self.run_area.add(MSR_ERROR_OFF) = 0;
+        }
+    }
+
+    /// Install the host-supported CPUID leaf set on this vCPU.
+    fn setup_cpuid(&mut self) -> Result<()> {
+        const MAX_ENTRIES: usize = 256;
+        let buf_len = std::mem::size_of::<KvmCpuid2Header>()
+            + MAX_ENTRIES * std::mem::size_of::<KvmCpuidEntry2>();
+        let mut buf = vec![0u8; buf_len];
+        let hdr = buf.as_mut_ptr() as *mut KvmCpuid2Header;
+        // SAFETY: the buffer is MAX_ENTRIES large, so KVM's list always fits.
+        unsafe {
+            (*hdr).nent = MAX_ENTRIES as u32;
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_GET_SUPPORTED_CPUID,
+                hdr as *mut KvmCpuid2Header as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SUPPORTED_CPUID: {e}")))?;
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_SET_CPUID2,
+                hdr as *mut KvmCpuid2Header as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_CPUID2: {e}")))?;
+        }
+        Ok(())
+    }
+}
+
+impl Vcpu for KvmVcpu {
+    fn id(&self) -> u32 {
+        self.id
+    }
+
+    fn run(&mut self, reply: ExitReply) -> Result<VcpuExit> {
+        // First, complete a pending userspace-emulated access.
+        if let Some(p) = self.pending.take() {
+            match p {
+                Pending::Io {
+                    is_write,
+                    port,
+                    size,
+                    count,
+                    data_offset,
+                    mut idx,
+                } => {
+                    if is_write {
+                        // No reply payload for OUT elements.
+                    } else {
+                        let ExitReply::Value(v) = reply else {
+                            return Err(CoreError::Hypervisor(
+                                "PIO IN exit requires a value reply".into(),
+                            ));
+                        };
+                        self.write_io_value(data_offset, idx, size, v);
+                    }
+                    idx += 1;
+                    if idx < count {
+                        self.pending = Some(Pending::Io {
+                            is_write,
+                            port,
+                            size,
+                            count,
+                            data_offset,
+                            idx,
+                        });
+                        if is_write {
+                            return Ok(VcpuExit::IoOut {
+                                port,
+                                size,
+                                value: self.read_io_value(data_offset, idx, size),
+                            });
+                        }
+                        return Ok(VcpuExit::IoIn { port, size });
+                    }
+                    // All elements done - fall through to KVM_RUN.
+                }
+                Pending::Mmio { size } => {
+                    let ExitReply::Value(v) = reply else {
+                        return Err(CoreError::Hypervisor(
+                            "MMIO read exit requires a value reply".into(),
+                        ));
+                    };
+                    self.write_mmio_reply(v, size);
+                }
+                Pending::Msr => {
+                    let ExitReply::Value(v) = reply else {
+                        return Err(CoreError::Hypervisor(
+                            "RDMSR exit requires a value reply".into(),
+                        ));
+                    };
+                    self.write_msr_reply(v);
+                }
+            }
+        }
+
+        loop {
+            // SAFETY: KVM_RUN with no argument operates on the mapped area.
+            let r = unsafe { libc::ioctl(self.fd.as_raw_fd(), KVM_RUN, 0usize) };
+            if r < 0 {
+                let err = std::io::Error::last_os_error();
+                return match err.raw_os_error() {
+                    Some(libc::EINTR) | Some(libc::EAGAIN) => Ok(VcpuExit::Interrupted),
+                    _ => Err(CoreError::Hypervisor(format!("KVM_RUN: {err}"))),
+                };
+            }
+            match self.exit_reason() {
+                KVM_EXIT_IO => {
+                    let (is_write, size, port, count, data_offset) = self.io_exit();
+                    let count = count.max(1);
+                    self.pending = Some(Pending::Io {
+                        is_write,
+                        port,
+                        size,
+                        count,
+                        data_offset,
+                        idx: 0,
+                    });
+                    if is_write {
+                        return Ok(VcpuExit::IoOut {
+                            port,
+                            size,
+                            value: self.read_io_value(data_offset, 0, size),
+                        });
+                    }
+                    return Ok(VcpuExit::IoIn { port, size });
+                }
+                KVM_EXIT_MMIO => {
+                    let (gpa, data, len, is_write) = self.mmio_exit();
+                    if is_write {
+                        let mut value = 0u64;
+                        for (i, b) in data.iter().take(len as usize).enumerate() {
+                            value |= (*b as u64) << (8 * i);
+                        }
+                        return Ok(VcpuExit::MmioWrite {
+                            gpa,
+                            size: len,
+                            value,
+                        });
+                    }
+                    self.pending = Some(Pending::Mmio { size: len });
+                    return Ok(VcpuExit::MmioRead { gpa, size: len });
+                }
+                KVM_EXIT_HLT => return Ok(VcpuExit::Hlt),
+                KVM_EXIT_SHUTDOWN => return Ok(VcpuExit::Shutdown),
+                KVM_EXIT_FAIL_ENTRY => {
+                    let reason = unsafe { read_u64(self.run_area, FAIL_REASON_OFF) };
+                    return Err(CoreError::Hypervisor(format!(
+                        "KVM_EXIT_FAIL_ENTRY: {reason:#x}"
+                    )));
+                }
+                KVM_EXIT_INTERNAL_ERROR => {
+                    let sub = unsafe { read_u32(self.run_area, INTERNAL_SUBERROR_OFF) };
+                    return Err(CoreError::Hypervisor(format!(
+                        "KVM internal error subcode {sub}"
+                    )));
+                }
+                KVM_EXIT_SYSTEM_EVENT => {
+                    let ty = unsafe { read_u32(self.run_area, SYSEVT_TYPE_OFF) };
+                    return Ok(VcpuExit::SystemEvent(ty));
+                }
+                KVM_EXIT_X86_RDMSR => {
+                    let (index, _data) = self.msr_exit();
+                    self.pending = Some(Pending::Msr);
+                    return Ok(VcpuExit::Rdmsr { msr: index });
+                }
+                KVM_EXIT_X86_WRMSR => {
+                    let (index, data) = self.msr_exit();
+                    return Ok(VcpuExit::Wrmsr {
+                        msr: index,
+                        value: data,
+                    });
+                }
+                KVM_EXIT_IRQ_WINDOW_OPEN => return Ok(VcpuExit::IrqWindow),
+                KVM_EXIT_INTR => return Ok(VcpuExit::Interrupted),
+                KVM_EXIT_EXCEPTION => {
+                    return Err(CoreError::Hypervisor(
+                        "unexpected KVM_EXIT_EXCEPTION".into(),
+                    ));
+                }
+                other => {
+                    return Err(CoreError::Hypervisor(format!(
+                        "unhandled KVM exit reason {other}"
+                    )))
+                }
+            }
+        }
+    }
+
+    fn set_boot_state(&mut self, rip: u64, rsi: u64, gdt_base: u64, gdt_len: u16) -> Result<()> {
+        self.setup_cpuid()?;
+
+        let mut sregs: KvmSregs = unsafe { std::mem::zeroed() };
+        // SAFETY: KVM_GET_SREGS fills the struct.
+        unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_GET_SREGS,
+                &mut sregs as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_GET_SREGS: {e}")))?;
+        }
+        sregs.cs = KvmSegment::code32();
+        sregs.ds = KvmSegment::data32();
+        sregs.es = KvmSegment::data32();
+        sregs.fs = KvmSegment::data32();
+        sregs.gs = KvmSegment::data32();
+        sregs.ss = KvmSegment::data32();
+        sregs.tr = KvmSegment::tss();
+        sregs.ldt = KvmSegment {
+            unusable: 1,
+            selector: 0,
+            ..KvmSegment::data32()
+        };
+        sregs.gdt = KvmDtable {
+            base: gdt_base,
+            limit: gdt_len,
+            padding: [0; 3],
+        };
+        sregs.idt = KvmDtable {
+            base: 0,
+            limit: 0,
+            padding: [0; 3],
+        };
+        sregs.cr0 = 0x11; // PE | ET; paging off for kernel entry
+        sregs.cr4 = 0;
+        sregs.efer = 0;
+        sregs.cr8 = 0;
+        // SAFETY: KVM_SET_SREGS takes the filled struct.
+        unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_SET_SREGS,
+                &mut sregs as *mut _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_SREGS: {e}")))?;
+        }
+
+        let regs = KvmRegs {
+            rax: 0,
+            rbx: 0,
+            rcx: 0,
+            rdx: 0,
+            rsi,
+            rdi: 0,
+            rsp: 0,
+            rbp: 0,
+            r8: 0,
+            r9: 0,
+            r10: 0,
+            r11: 0,
+            r12: 0,
+            r13: 0,
+            r14: 0,
+            r15: 0,
+            rip,
+            rflags: 0x2,
+        };
+        // SAFETY: KVM_SET_REGS takes the filled struct.
+        unsafe {
+            ioctl(
+                self.fd.as_raw_fd(),
+                KVM_SET_REGS,
+                &regs as *const _ as *mut c_void,
+            )
+            .map_err(|e| CoreError::Hypervisor(format!("KVM_SET_REGS: {e}")))?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for KvmVcpu {
+    fn drop(&mut self) {
+        // SAFETY: unmap this vcpu's private run area.
+        unsafe {
+            libc::munmap(self.run_area as *mut libc::c_void, self.run_size);
+        }
+    }
+}
+
+// Raw little-endian accessors over the mmap'd kvm_run area.
+
+/// Read a byte at `off`.
+unsafe fn read_u8(p: *mut u8, off: usize) -> u8 {
+    *p.add(off)
+}
+/// Read a u16 at `off`.
+unsafe fn read_u16(p: *mut u8, off: usize) -> u16 {
+    (read_u8(p, off) as u16) | ((read_u8(p, off + 1) as u16) << 8)
+}
+/// Read a u32 at `off`.
+unsafe fn read_u32(p: *mut u8, off: usize) -> u32 {
+    (read_u16(p, off) as u32) | ((read_u16(p, off + 2) as u32) << 16)
+}
+/// Read a u64 at `off`.
+unsafe fn read_u64(p: *mut u8, off: usize) -> u64 {
+    (read_u32(p, off) as u64) | ((read_u32(p, off + 4) as u64) << 32)
+}
+/// Write a u16 at `off`.
+unsafe fn write_u16(p: *mut u8, off: usize, v: u16) {
+    *p.add(off) = v as u8;
+    *p.add(off + 1) = (v >> 8) as u8;
+}
+/// Write a u32 at `off`.
+unsafe fn write_u32(p: *mut u8, off: usize, v: u32) {
+    write_u16(p, off, v as u16);
+    write_u16(p, off + 2, (v >> 16) as u16);
+}
+/// Write a u64 at `off`.
+unsafe fn write_u64(p: *mut u8, off: usize, v: u64) {
+    write_u32(p, off, v as u32);
+    write_u32(p, off + 4, (v >> 32) as u32);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kvm_open_when_available() {
+        if !std::path::Path::new("/dev/kvm").exists() {
+            return; // environment without KVM
+        }
+        let kvm = Kvm::new();
+        assert!(kvm.is_ok());
+    }
+}

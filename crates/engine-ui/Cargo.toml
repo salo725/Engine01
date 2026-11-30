@@ -1,0 +1,26 @@
+[package]
+name = "engine-ui"
+description = "Engine01 desktop interface (eframe/egui)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "engine01"
+path = "src/main.rs"
+
+[dependencies]
+egui = { workspace = true }
+eframe = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+engine-bridge = { workspace = true }
+engine-keymap = { workspace = true }
+engine-image = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+engine-core = { path = "../engine-core", features = ["kvm"] }
+
+[target.'cfg(windows)'.dependencies]
+engine-core = { path = "../engine-core", features = ["whpx"] }
