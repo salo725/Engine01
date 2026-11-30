@@ -10,7 +10,6 @@
 use crate::consts::*;
 use crate::error::{CoreError, Result};
 use crate::guestmem::GuestMemory;
-use crate::pod_struct;
 
 /// Offsets inside `struct boot_params` (zero page).  Verified against
 /// Documentation/x86/boot.rst (offsets are absolute within the zero page).
@@ -52,12 +51,13 @@ const LOADFLAGS_CAN_USE_HEAP: u8 = 0x80;
 /// Unknown bootloader type.
 const TYPE_OF_LOADER_UNKNOWN: u8 = 0xFF;
 
-// One E820 entry in the zero page (20 bytes).
-pod_struct!(E820Record {
-    addr: u64,
-    size: u64,
-    kind: u32,
-});
+/// One E820 entry is exactly 20 packed bytes in the zero page: the kernel's
+/// `struct boot_e820_entry` is `__attribute__((packed))` (u64 addr, u64 size,
+/// u32 type). A naturally-aligned Rust struct (24 bytes with tail padding)
+/// silently misaligns every entry after the first, which the guest reads as a
+/// garbage map - the kernel then sees no RAM above conventional memory and
+/// dies during memory init ("... are not marked as E820_TYPE_RAM!").
+pub const E820_ENTRY_SIZE: usize = 20;
 
 /// E820 kinds as seen by the kernel.
 pub const E820_RAM: u32 = 1;
@@ -222,17 +222,15 @@ pub fn setup(
     let n = entries.len().min(zp::E820_MAX_ENTRIES);
     zp[0x1E8] = n as u8;
     for (i, e) in entries.iter().take(n).enumerate() {
-        let rec = E820Record {
-            addr: e.addr,
-            size: e.size,
-            kind: match e.kind {
-                crate::guestmem::E820Kind::Usable => E820_RAM,
-                crate::guestmem::E820Kind::Reserved => E820_RESERVED,
-            },
+        // packed 20-byte stride, matching struct boot_e820_entry
+        let off = zp::E820_MAP as usize + i * E820_ENTRY_SIZE;
+        let kind = match e.kind {
+            crate::guestmem::E820Kind::Usable => E820_RAM,
+            crate::guestmem::E820Kind::Reserved => E820_RESERVED,
         };
-        let off = zp::E820_MAP as usize + i * std::mem::size_of::<E820Record>();
-        zp[off..off + std::mem::size_of::<E820Record>()]
-            .copy_from_slice(crate::guestmem::Pod::as_bytes(&rec));
+        zp_put_u64(&mut zp, off as u64, e.addr);
+        zp_put_u64(&mut zp, off as u64 + 8, e.size);
+        zp_put_u32(&mut zp, off as u64 + 16, kind);
     }
 
     // screen_info (VESA linear framebuffer)
@@ -301,6 +299,9 @@ fn zp_put_u16(zp: &mut [u8; 4096], off: u64, v: u16) {
 }
 fn zp_put_u32(zp: &mut [u8; 4096], off: u64, v: u32) {
     zp[off as usize..off as usize + 4].copy_from_slice(&v.to_le_bytes());
+}
+fn zp_put_u64(zp: &mut [u8; 4096], off: u64, v: u64) {
+    zp[off as usize..off as usize + 8].copy_from_slice(&v.to_le_bytes());
 }
 
 /// The default EngineOS kernel command line (Android-x86 layout).
@@ -378,10 +379,36 @@ mod tests {
         let mut cm = [0u8; 4];
         mem.read(CMDLINE_ADDR, &mut cm).unwrap();
         assert_eq!(&cm, b"cons");
-        // e820 entries present
+        // e820 entries present, packed at the 20-byte stride of
+        // struct boot_e820_entry - a 24-byte aligned stride makes every
+        // entry after the first read as garbage
         let mut zp = [0u8; 4096];
         mem.read(ZERO_PAGE_ADDR, &mut zp).unwrap();
-        assert!(zp[0x1E8] >= 3);
+        let n = zp[0x1E8] as usize;
+        assert!(n >= 3);
+        let entry = |i: usize| {
+            let off = zp::E820_MAP as usize + i * E820_ENTRY_SIZE;
+            let addr = u64::from_le_bytes(zp[off..off + 8].try_into().unwrap());
+            let size = u64::from_le_bytes(zp[off + 8..off + 16].try_into().unwrap());
+            let kind = u32::from_le_bytes(zp[off + 16..off + 20].try_into().unwrap());
+            (addr, size, kind)
+        };
+        let expected = mem.build_e820();
+        for i in 0..n {
+            let (a, s, k) = entry(i);
+            let want = &expected[i];
+            assert_eq!(a, want.addr, "e820[{i}].addr");
+            assert_eq!(s, want.size, "e820[{i}].size");
+            assert!(k == E820_RAM || k == E820_RESERVED, "e820[{i}].type");
+            assert_eq!(
+                k,
+                match want.kind {
+                    crate::guestmem::E820Kind::Usable => E820_RAM,
+                    crate::guestmem::E820Kind::Reserved => E820_RESERVED,
+                },
+                "e820[{i}].type value"
+            );
+        }
         // ramdisk fields
         let a = u32::from_le_bytes(zp[0x218..0x21C].try_into().unwrap());
         let l = u32::from_le_bytes(zp[0x21C..0x220].try_into().unwrap());
