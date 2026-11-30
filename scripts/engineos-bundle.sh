@@ -23,8 +23,12 @@ cp "$ISO/ramdisk.img" "$DISKROOT/ramdisk.img"
 # (system.sfs is the ISO transport; the debloated ext4 system.img replaces it)
 mkdir -p "$WORK/diskroot/data"
 
-SIZE_KB=$(du -sk "$WORK/diskroot" | awk '{print int(($1 + 8192) / 4) * 4}')
-mkfs.ext4 -q -F -L EngineOS -b 4096 "$OUT/disk.img" "$SIZE_KB"
+# Image sizing: block usage does not cover the ext4 journal, inode tables
+# and metadata. Deterministic image: +15% + 256 MiB headroom, no root
+# reserve, no journal. `du -sk` counts KB; blocks are 4 KiB.
+SIZE_KB=$(du -sk "$WORK/diskroot" | awk '{print int($1 * 115 / 100) + 262144}')
+BLOCKS=$(( SIZE_KB / 4 ))
+mkfs.ext4 -q -F -L EngineOS -b 4096 -m 0 -O ^has_journal "$OUT/disk.img" "$BLOCKS"
 MNT=$(mktemp -d)
 sudo mount -o loop "$OUT/disk.img" "$MNT"
 sudo cp -a "$WORK/diskroot/." "$MNT/"

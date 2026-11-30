@@ -53,10 +53,13 @@ echo "ro.sf.lcd_density=240"        | sudo tee -a "$BP" >/dev/null
 
 echo "== Rebuilding system.img =="
 sudo rm -f "$IMG"
-# mkfs takes the size in BLOCKS (4 KiB here), not KB: contents + 64 MiB headroom
-SIZE_KB=$(sudo du -sk "$ROOT" | awk '{print int($1 + 65536)}')
+# Sizing: `du` block usage does not cover the ext4 journal, inode tables,
+# directories and metadata. Deterministic image: +15% + 256 MiB headroom,
+# no root reserve (-m 0), no journal (the Android /system is mounted ro).
+# Blocks are 4 KiB; `du -sk` counts KB.
+SIZE_KB=$(sudo du -sk "$ROOT" | awk '{print int($1 * 115 / 100) + 262144}')
 BLOCKS=$(( SIZE_KB / 4 ))
-sudo mkfs.ext4 -q -F -L system -b 4096 "$IMG" "$BLOCKS"
+sudo mkfs.ext4 -q -F -L system -b 4096 -m 0 -O ^has_journal "$IMG" "$BLOCKS"
 MNT2="$(mktemp -d)"
 sudo mount -o loop "$IMG" "$MNT2"
 sudo cp -a "$ROOT/." "$MNT2/"
