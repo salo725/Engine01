@@ -135,6 +135,13 @@ jobs:
           head -80 init 2>/dev/null || echo "init not extracted"
 
       - name: Boot EngineOS through the engine
+        env:
+          # Byte-level trace of the guest <-> engine-mouse PS/2 dialogue:
+          # the psmouse connect failures leave no guest-side evidence
+          # (this kernel has no dynamic debug), so the engine prints every
+          # command/reply exchange. Bounded output (tens of lines), unlike
+          # ENGINE01_DEBUG_EXITS which flooded the log in run 46699803316.
+          ENGINE01_DEBUG_PS2: "1"
         run: |
           sudo chmod 666 /dev/kvm || true
           set -o pipefail

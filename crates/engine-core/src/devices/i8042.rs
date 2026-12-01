@@ -161,6 +161,23 @@ impl I8042 {
         self.mouse_queue.push(bytes);
         self.update_irq();
     }
+
+    /// Reply to a mouse-device command with a byte-level trace (gated by
+    /// ENGINE01_DEBUG_PS2) - the same pattern that cracked the boot bugs:
+    /// the silent psmouse connect failures leave no guest-side evidence
+    /// (no dynamic debug in this kernel), so the engine prints the exact
+    /// guest <-> mouse dialogue.
+    fn mouse_reply(&mut self, cmd: u8, reply: &[u8]) {
+        if std::env::var_os("ENGINE01_DEBUG_PS2").is_some() {
+            let hex = reply
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            eprintln!("i8042: mouse {cmd:02x} -> {hex}");
+        }
+        self.reply_aux(reply);
+    }
 }
 
 impl PioDevice for I8042 {
@@ -291,18 +308,18 @@ impl PioDevice for I8042 {
                     match v {
                         0xF2 => {
                             // GETID: ACK + current device ID
-                            self.reply_aux(&[0xFA, self.mouse_id]);
+                            self.mouse_reply(v, &[0xFA, self.mouse_id]);
                         }
                         0xF3 => {
                             // SETRATE: ACK the command byte itself (the
                             // kernel's ps2_do_sendbyte waits for it),
                             // then the rate byte follows
-                            self.reply_aux(&[0xFA]);
+                            self.mouse_reply(v, &[0xFA]);
                             self.pending = PendingCmd::MouseRate;
                         }
                         0xE9 => {
                             // GETSTATUS: ACK + status + resolution + rate
-                            self.reply_aux(&[0xFA, 0x00, 0x02, self.mouse_rate]);
+                            self.mouse_reply(v, &[0xFA, 0x00, 0x02, self.mouse_rate]);
                         }
                         0xFF => {
                             // RESET: ACK + BAT passed + plain-mouse ID;
@@ -310,17 +327,17 @@ impl PioDevice for I8042 {
                             self.mouse_id = 0x00;
                             self.rate_history = [0; 3];
                             self.mouse_rate = 100;
-                            self.reply_aux(&[0xFA, 0xAA, 0x00]);
+                            self.mouse_reply(v, &[0xFA, 0xAA, 0x00]);
                         }
                         0xF6 => {
                             // SETDEFAULTS: back to a plain mouse
                             self.mouse_id = 0x00;
                             self.rate_history = [0; 3];
                             self.mouse_rate = 100;
-                            self.reply_aux(&[0xFA]);
+                            self.mouse_reply(v, &[0xFA]);
                         }
                         _ => {
-                            self.reply_aux(&[0xFA]);
+                            self.mouse_reply(v, &[0xFA]);
                         }
                     }
                 }
@@ -338,7 +355,7 @@ impl PioDevice for I8042 {
                     } else {
                         0x00
                     };
-                    self.reply_aux(&[0xFA]);
+                    self.mouse_reply(0xF3, &[0xFA]);
                 }
                 PendingCmd::None => {
                     // Keyboard commands from the guest.
