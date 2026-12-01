@@ -25,6 +25,21 @@ DefinitionBlock ("", "DSDT", 2, "ENGINE", "ENGINE01", 0x00000001)
             Name (_HID, EisaId ("PNP0A03"))
             Name (_BBN, Zero)
             Name (_SEG, Zero)
+            // PCI routing table: each slot's INTA wired straight to the GSI
+            // the engine asserts for that device (source = Zero means the
+            // last element is the GSI itself, no interrupt-link devices):
+            //   slot 1 = disk 0 -> GSI 11, slot 2 = disk 1 -> GSI 10,
+            //   slot 3 = NIC -> GSI 5 (IRQ_FIRST_VIRTIO)
+            // Without a _PRT the kernel logs "can't derive routing for PCI
+            // INT A" / "PCI INT A: no GSI", no virtio device can take an
+            // interrupt, no block device registers and the android-x86
+            // init script scans an empty /dev forever.
+            Name (_PRT, Package (0x03)
+            {
+                Package (0x04) { 0x0001FFFF, Zero, Zero, 11 },
+                Package (0x04) { 0x0002FFFF, Zero, Zero, 10 },
+                Package (0x04) { 0x0003FFFF, Zero, Zero, 5 }
+            })
             Name (_CRS, ResourceTemplate ()
             {
                 WordBusNumber (ResourceProducer, MinFixed, MaxFixed, PosDecode,
