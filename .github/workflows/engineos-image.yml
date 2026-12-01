@@ -157,9 +157,9 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==S0==; settings put global device_provisioned 1; settings put secure user_setup_complete 1; svc power stayon true; am force-stop com.google.android.setupwizard; echo provisioned\necho ==S1==; cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -2\necho ==S2==; cmd package set-home-activity com.android.launcher3/com.android.launcher3.Launcher 2>&1 | tail -1; echo set-home-done\necho ==S3==; am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1; echo home2-sent\necho ==S4==; dumpsys window windows | grep -E "mCurrentFocus|mFocusedApp" | head -2\necho ==S9==\n' \
+            --type 'echo ==T0==; settings put global device_provisioned 1; settings put secure user_setup_complete 1; svc power stayon true; echo provisioned\necho ==T1==; pm disable-user --user 0 com.google.android.setupwizard 2>&1 | tail -1; echo disabled\necho ==T2==; cmd package set-home-activity com.android.launcher3/com.android.launcher3.Launcher 2>&1 | tail -1; echo set-home-done\necho ==T3==; am force-stop com.google.android.setupwizard; am start -a android.intent.action.MAIN -c android.intent.category.HOME; echo home3-sent\necho ==T4==; dumpsys window windows | grep -E "mCurrentFocus|mFocusedApp" | head -2\necho ==T9==\n' \
             --type-delay 20 \
-            --expect-typed "==S9==" \
+            --expect-typed "==T9==" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
