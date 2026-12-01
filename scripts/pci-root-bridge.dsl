@@ -20,6 +20,22 @@ DefinitionBlock ("", "DSDT", 2, "ENGINE", "ENGINE01", 0x00000001)
     })
     Scope (\_SB)
     {
+        // COM1: without a PNP0501 device the kernel registers ttyS0 from
+        // its legacy table with irq = 0 and the 8250 core falls back to
+        // a timer-polled transmit drain (~16 bytes per tick) - userspace
+        // console output crawls and the android-x86 init script's own
+        // prints never arrive. Declaring the port here gives the 8250
+        // driver the real IRQ 4 (matching the engine's THRI line).
+        Device (COM1)
+        {
+            Name (_HID, EisaId ("PNP0501"))
+            Name (_UID, Zero)
+            Name (_CRS, ResourceTemplate ()
+            {
+                IO (Decode16, 0x03F8, 0x03F8, 0x00, 0x08)
+                IRQNoFlags () {4}
+            })
+        }
         Device (PCI0)
         {
             Name (_HID, EisaId ("PNP0A03"))

@@ -131,18 +131,24 @@ impl Machine {
             }
         };
         let print = serial_stdout;
-        let serial = Arc::new(Mutex::new(Serial::console(Box::new(move |b| {
-            let mut buf = log.lock().unwrap();
-            buf.push(b);
-            trim_log(&mut buf);
-            drop(buf);
-            if print {
-                use std::io::Write;
-                let mut out = std::io::stdout();
-                let _ = out.write_all(&[b]);
-                let _ = out.flush();
-            }
-        }))));
+        // COM1 on IRQ 4: the 8250 driver needs the THRI line, or its
+        // transmit drain falls back to a timer poll (~16 bytes per
+        // tick) and userspace console output crawls
+        let serial = Arc::new(Mutex::new(Serial::console(
+            Box::new(move |b| {
+                let mut buf = log.lock().unwrap();
+                buf.push(b);
+                trim_log(&mut buf);
+                drop(buf);
+                if print {
+                    use std::io::Write;
+                    let mut out = std::io::stdout();
+                    let _ = out.write_all(&[b]);
+                    let _ = out.flush();
+                }
+            }),
+            irq_ctl.clone(),
+        )));
 
         let i8042 = Arc::new(Mutex::new(I8042::new(irq_ctl.clone())));
         let vbe = Arc::new(Mutex::new(VbeCard::new(

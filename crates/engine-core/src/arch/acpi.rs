@@ -135,10 +135,16 @@ pub fn install(mem: &GuestMemory, vcpu_count: u32) -> Result<()> {
     let madt = SdtHeader::new(b"APIC", m).to_bytes();
     mem.write(MADT_ADDR, &madt)?;
 
-    // ---- DSDT (_S5 + PCI root bridge) ----------------------------------
+    // ---- DSDT (_S5 + COM1 + PCI root bridge) --------------------------
     // Compiled by iasl from scripts/pci-root-bridge.dsl - do not hand-edit.
     // The _S5 package gives the kernel its S5 sleep type for clean
-    // power-off. The PCI0 device (PNP0A03) is what the kernel's ACPI PCI
+    // power-off. The COM1 device (PNP0501) declares the serial console's
+    // real I/O port and IRQ 4: without it the kernel registers ttyS0 from
+    // its legacy table with irq = 0 and the 8250 core falls back to a
+    // timer-polled transmit drain (~16 bytes per tick), so userspace
+    // console output crawls and the android-x86 init script's own prints
+    // never arrive within the boot window. The PCI0 device (PNP0A03) is
+    // what the kernel's ACPI PCI
     // support needs to create the PCI root bus: without it the CONF1
     // mechanism comes up but no root bus exists, nothing is ever
     // enumerated (no pci 0000:00:xx devices, no virtio, no block devices)
@@ -146,10 +152,15 @@ pub fn install(mem: &GuestMemory, vcpu_count: u32) -> Result<()> {
     // _CRS windows mirror the engine machine: bus 0, the legacy I/O holes
     // (0x0000-0x0cf7, 0x0d00-0xffff) and the MMIO window
     // 0x80000000-0xfebfffff (the E820 "available for PCI devices" range).
-    let dsdt_body: [u8; 179] = [
+    let dsdt_body: [u8; 224] = [
         0x08, 0x5f, 0x53, 0x35, 0x5f, 0x12, 0x06, 0x04, // Name(_S5_) Package(4), four ZeroOp
-        0x00, 0x00, 0x00, 0x00, 0x10, 0x46, 0x0a, 0x5f, 0x53, 0x42, 0x5f, // Scope(\_SB)
-        0x5b, 0x82, 0x4e, 0x09, 0x50, 0x43, 0x49, 0x30, // Device(PCI0)
+        0x00, 0x00, 0x00, 0x00, 0x10, 0x43, 0x0d, 0x5f, 0x53, 0x42, 0x5f, // Scope(\_SB)
+        0x5b, 0x82, 0x2b, 0x43, 0x4f, 0x4d, 0x31,
+        0x08, // Device(COM1): PNP0501 serial port @ 3f8, IRQ 4
+        0x5f, 0x48, 0x49, 0x44, 0x0c, 0x41, 0xd0, 0x05, 0x01, 0x08, 0x5f, 0x55, 0x49, 0x44, 0x00,
+        0x08, 0x5f, 0x43, 0x52, 0x53, 0x11, 0x10, 0x0a, 0x0d, 0x47, 0x01, 0xf8, 0x03, 0xf8, 0x03,
+        0x00, 0x08, 0x22, 0x10, 0x00, 0x79, 0x00, 0x5b, 0x82, 0x4e, 0x09, 0x50, 0x43, 0x49,
+        0x30, // Device(PCI0)
         0x08, 0x5f, 0x48, 0x49, 0x44, 0x0c, 0x41, 0xd0, // _HID = PNP0A03
         0x0a, 0x03, 0x08, 0x5f, 0x42, 0x42, 0x4e, 0x00, // _BBN = 0
         0x08, 0x5f, 0x53, 0x45, 0x47, 0x00, // _SEG = 0
@@ -241,6 +252,13 @@ mod tests {
         assert!(
             whole.windows(4).any(|w| w == b"_PRT"),
             "no _PRT routing table in DSDT"
+        );
+        // the COM1 device (PNP0501) gives ttyS0 its real IRQ 4 - without
+        // it the kernel registers the port with irq = 0 and userspace
+        // console output drains at timer-poll speed
+        assert!(
+            whole.windows(4).any(|w| w == b"COM1"),
+            "no COM1 serial device in DSDT"
         );
     }
 

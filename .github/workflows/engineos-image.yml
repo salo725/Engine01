@@ -128,6 +128,11 @@ jobs:
           echo "--- overlay entries (patched init):"
           gzip -dc "$GITHUB_WORKSPACE/engineos-9.0-r2-gaming/ramdisk.img" | cpio -idm --quiet init 2>/dev/null || true
           grep -n "Engine01 diagnostic\|mount -t proc\|mdev" init 2>/dev/null | head -8 || echo "init not extracted"
+          # the full early script: the guest goes silent right after the
+          # patched /init mounts /proc, so the steps between that mount and
+          # its next print are where it is stuck
+          echo "--- init script (first 80 lines):"
+          head -80 init 2>/dev/null || echo "init not extracted"
 
       - name: Boot EngineOS through the engine
         run: |
