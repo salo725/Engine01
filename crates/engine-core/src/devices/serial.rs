@@ -8,24 +8,33 @@
 //! transmit drain; without it the 8250 core falls back to a timer
 //! poll that trickles ~16 bytes per tick - a userspace write the
 //! size of a resource dump then eats the whole boot.
+//!
+//! The receive path is emulated symmetrically: [`Serial::rx_bytes`]
+//! queues host input for the guest (RDAI on the same line, data-ready
+//! in the LSR, bytes pop from the RBR in order).
 
 use crate::consts::SERIAL_PORT;
 use crate::devices::{IrqCtl, PioDevice};
 
 /// LSR: data holding + transmitter holding + transmitter empty.
 const LSR_IDLE: u8 = 0x20 | 0x40 | 0x80;
+/// LSR bit 0: receiver data ready.
+const LSR_DR: u8 = 0x01;
 
+/// IER bit 0: received-data-available interrupt enable.
+const IER_RDAI: u8 = 0x1;
 /// IER bit 1: transmitter holding register empty interrupt enable.
 const IER_THRI: u8 = 0x2;
 
-/// IIR: FIFOs enabled (0xC0) | interrupt ID 2 (THRE, 0x02) when pending.
+/// IIR: FIFOs enabled (0xC0) | interrupt ID (RDAI 0x04 outranks THRI 0x02).
 const IIR_FIFO: u8 = 0xC0;
+const IIR_RDAI: u8 = 0x04;
 const IIR_THRI: u8 = 0x02;
 
 /// A host-side sink for guest serial output.
 pub type SerialSink = Box<dyn FnMut(u8) + Send>;
 
-/// 16550A UART with output callback and THRI.
+/// 16550A UART with output callback, THRI and RX.
 pub struct Serial {
     base: u16,
     sink: SerialSink,
@@ -33,6 +42,8 @@ pub struct Serial {
     irq_line: u32,
     /// THRI condition pending (transmitter empty + not yet acknowledged).
     thri: bool,
+    /// Host input waiting for the guest to read it out of the RBR.
+    rx: std::collections::VecDeque<u8>,
     ier: u8,
     lcr: u8,
     mcr: u8,
@@ -52,6 +63,7 @@ impl Serial {
             irq,
             irq_line,
             thri: false,
+            rx: std::collections::VecDeque::new(),
             ier: 0,
             lcr: 0,
             mcr: 0,
@@ -73,11 +85,20 @@ impl Serial {
         Serial::new(SERIAL_PORT, sink, IrqCtl::null(), 4)
     }
 
-    /// Drive the interrupt line from the THRI condition. The line is
-    /// level-asserted while THRI is pending and enabled.
+    /// Queue host input for the guest: the bytes surface from the RBR
+    /// in order, with data-ready in the LSR and RDAI on the line.
+    pub fn rx_bytes(&mut self, bytes: &[u8]) {
+        self.rx.extend(bytes.iter().copied());
+        self.update_irq();
+    }
+
+    /// Drive the interrupt line from the pending conditions. The line
+    /// is level-asserted while either interrupt is pending and enabled
+    /// (RDAI outranks THRI on the IIR, but either raises the line).
     fn update_irq(&mut self) {
-        let level = self.thri && self.ier & IER_THRI != 0;
-        self.irq.line(self.irq_line, level);
+        let rdai = !self.rx.is_empty() && self.ier & IER_RDAI != 0;
+        let thri = self.thri && self.ier & IER_THRI != 0;
+        self.irq.line(self.irq_line, rdai || thri);
     }
 }
 
@@ -87,12 +108,19 @@ impl PioDevice for Serial {
         match off {
             0 if self.lcr & 0x80 != 0 => self.dll as u32,
             1 if self.lcr & 0x80 != 0 => self.dlm as u32,
-            0 => 0, // RBR: no input
+            0 => {
+                // popping the RBR can deassert RDAI (last byte drained)
+                let b = self.rx.pop_front().map(u32::from).unwrap_or(0);
+                self.update_irq();
+                b
+            }
             1 => self.ier as u32,
             2 => {
-                // reading the IIR acknowledges THRI (the only interrupt
-                // this model raises); FIFOs always report enabled
-                let iir = if self.thri {
+                // Reading the IIR acknowledges THRI (RDAI is acknowledged
+                // by reading the RBR instead); FIFOs always report enabled
+                let iir = if !self.rx.is_empty() {
+                    IIR_FIFO | IIR_RDAI
+                } else if self.thri {
                     IIR_FIFO | IIR_THRI
                 } else {
                     IIR_FIFO | 0x01
@@ -103,7 +131,15 @@ impl PioDevice for Serial {
             }
             3 => self.lcr as u32,
             4 => self.mcr as u32,
-            5 => LSR_IDLE as u32,
+            5 => {
+                // data ready while received bytes are still queued
+                let lsr = if self.rx.is_empty() {
+                    LSR_IDLE
+                } else {
+                    LSR_IDLE | LSR_DR
+                };
+                lsr as u32
+            }
             6 => 0xB0, // MSR: carrier/dsr/cts
             7 => self.scratch as u32,
             _ => 0,
@@ -186,5 +222,39 @@ mod tests {
         assert!(v.contains(&(4, false)), "no deassert seen: {v:?}");
         let last = *v.last().unwrap();
         assert_eq!(last, (4, false), "line stays low while masked: {v:?}");
+    }
+
+    #[test]
+    fn rx_bytes_surface_from_the_rbr_with_rdai() {
+        use std::sync::{Arc, Mutex};
+        let states: Arc<Mutex<Vec<(u32, bool)>>> = Arc::new(Mutex::new(Vec::new()));
+        let st = states.clone();
+        let irq = IrqCtl::new(Arc::new(move |line, level| {
+            st.lock().unwrap().push((line, level));
+        }));
+        let mut s = Serial::polled(Box::new(|_| {}));
+        s.irq = irq;
+
+        // enable RDAI, then queue host input: data ready in the LSR,
+        // RDAI on the IIR (outranking THRI), the line asserted
+        s.pio_write(SERIAL_PORT + 1, 1, IER_RDAI as u32);
+        s.pio_write(SERIAL_PORT, 1, b'x' as u32); // THRI pending too
+        s.rx_bytes(b"hi");
+        assert_eq!(s.pio_read(SERIAL_PORT + 5, 1), (LSR_IDLE | LSR_DR) as u32);
+        assert_eq!(s.pio_read(SERIAL_PORT + 2, 1), (IIR_FIFO | IIR_RDAI) as u32);
+        assert_eq!(*states.lock().unwrap().last().unwrap(), (4, true));
+
+        // the bytes pop in order; with the queue drained the line
+        // deasserts and the LSR loses the data-ready bit
+        assert_eq!(s.pio_read(SERIAL_PORT, 1), 'h' as u32);
+        assert_eq!(s.pio_read(SERIAL_PORT, 1), 'i' as u32);
+        assert_eq!(s.pio_read(SERIAL_PORT, 1), 0);
+        assert_eq!(*states.lock().unwrap().last().unwrap(), (4, false));
+        assert_eq!(s.pio_read(SERIAL_PORT + 5, 1), LSR_IDLE as u32);
+
+        // with RDAI masked, queued input must keep the line low
+        s.pio_write(SERIAL_PORT + 1, 1, 0);
+        s.rx_bytes(b"!");
+        assert_eq!(*states.lock().unwrap().last().unwrap(), (4, false));
     }
 }

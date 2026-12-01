@@ -156,6 +156,9 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
+            --type 'echo ENGINE01-$(getprop ro.build.version.release)-END\ngetprop ro.product.device\nps\n' \
+            --type-delay 20 \
+            --expect-typed "ENGINE01-9-END" \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
 

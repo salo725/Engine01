@@ -78,6 +78,20 @@ enum Cmd {
         /// Console substring that must appear (repeatable).
         #[arg(long = "expect")]
         expects: Vec<String>,
+        /// Type this text into the guest console `--type-delay` seconds
+        /// after all --expect markers appear; "\n" escapes become
+        /// newlines (drives the booted shell interactively).
+        #[arg(long = "type")]
+        type_text: Option<String>,
+        /// Seconds after the markers appear before --type runs (the
+        /// console shell needs time to come up; input typed early just
+        /// buffers in the guest tty, so err on the late side).
+        #[arg(long, default_value_t = 15)]
+        type_delay: u64,
+        /// Console substring that must appear after --type ran
+        /// (repeatable; checked at the end of the linger window).
+        #[arg(long = "expect-typed")]
+        expects_typed: Vec<String>,
         /// Keep the VM running this many seconds after all markers appear,
         /// then print the console tail before passing (collects evidence of
         /// how far the guest boots past the required milestones).
@@ -147,9 +161,20 @@ fn main() {
             serial_stdout,
             timeout,
         } => {
-            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline)
-                .and_then(|cfg| run_machine(cfg, serial_stdout, &[], timeout, 0))
-            {
+            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline).and_then(|cfg| {
+                run_machine(
+                    cfg,
+                    BootTestOpts {
+                        serial_stdout,
+                        expects: &[],
+                        type_text: None,
+                        type_delay: 0,
+                        expects_typed: &[],
+                        linger: 0,
+                        timeout,
+                    },
+                )
+            }) {
                 Ok(()) => 0,
                 Err(e) => {
                     eprintln!("engine-cli: {e}");
@@ -165,12 +190,26 @@ fn main() {
             vcpus,
             cmdline,
             expects,
+            type_text,
+            type_delay,
+            expects_typed,
             linger,
             timeout,
         } => {
-            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline)
-                .and_then(|cfg| run_machine(cfg, true, &expects, timeout, linger))
-            {
+            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline).and_then(|cfg| {
+                run_machine(
+                    cfg,
+                    BootTestOpts {
+                        serial_stdout: true,
+                        expects: &expects,
+                        type_text: type_text.as_deref(),
+                        type_delay,
+                        expects_typed: &expects_typed,
+                        linger,
+                        timeout,
+                    },
+                )
+            }) {
                 Ok(()) => 0,
                 Err(e) => {
                     eprintln!("engine-cli: {e}");
@@ -202,16 +241,25 @@ fn main() {
 /// boots on some hosts of the fleet and not others. Recreating the whole
 /// machine allocates fresh VMCS pages, so a rejected entry is retried on
 /// a fresh allocation instead of failing the run.
-fn run_machine(
-    cfg: VmConfig,
+/// Options for the boot-test driver.
+#[derive(Clone, Copy)]
+struct BootTestOpts<'a> {
     serial_stdout: bool,
-    expects: &[String],
-    timeout: u64,
+    expects: &'a [String],
+    /// Text typed into the guest console after the markers appear.
+    type_text: Option<&'a str>,
+    /// Seconds after the markers before typing.
+    type_delay: u64,
+    /// Markers that must appear after typing ran (checked at linger end).
+    expects_typed: &'a [String],
     linger: u64,
-) -> Result<(), String> {
+    timeout: u64,
+}
+
+fn run_machine(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
     const ATTEMPTS: u32 = 4;
     for attempt in 1..=ATTEMPTS {
-        match run_machine_once(cfg.clone(), serial_stdout, expects, timeout, linger) {
+        match run_machine_once(cfg.clone(), opts) {
             Ok(()) => return Ok(()),
             Err(e)
                 if attempt < ATTEMPTS
@@ -228,20 +276,15 @@ fn run_machine(
     unreachable!("retry loop always returns from its last iteration")
 }
 
-fn run_machine_once(
-    cfg: VmConfig,
-    serial_stdout: bool,
-    expects: &[String],
-    timeout: u64,
-    linger: u64,
-) -> Result<(), String> {
+fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
     let machine =
-        Arc::new(Machine::new(cfg, serial_stdout).map_err(|e| format!("machine setup: {e}"))?);
+        Arc::new(Machine::new(cfg, opts.serial_stdout).map_err(|e| format!("machine setup: {e}"))?);
     println!("engine-cli: starting VM");
     machine.start().map_err(|e| format!("machine start: {e}"))?;
 
+    let expects = opts.expects;
     if expects.is_empty() {
-        let status = machine.wait(timeout);
+        let status = machine.wait(opts.timeout);
         println!("engine-cli: {status:?}");
         println!("---- console tail ----");
         println!("{}", machine.console_tail(4000));
@@ -249,7 +292,7 @@ fn run_machine_once(
     }
 
     // poll the console for the expected markers
-    let deadline = Instant::now() + Duration::from_secs(timeout);
+    let deadline = Instant::now() + Duration::from_secs(opts.timeout);
     let mut seen: Vec<bool> = expects.iter().map(|_| false).collect();
     let mut tail = String::new();
     loop {
@@ -278,10 +321,33 @@ fn run_machine_once(
                     }
                 }
                 if seen.iter().all(|s| *s) {
+                    // typing needs the linger window to cover the delay
+                    // plus the response time
+                    let linger = if opts.type_text.is_some() {
+                        opts.linger.max(opts.type_delay + 90)
+                    } else {
+                        opts.linger
+                    };
                     if linger > 0 {
                         println!("engine-cli: boot test passed; lingering {linger}s");
+                        let type_at = Instant::now() + Duration::from_secs(opts.type_delay);
+                        let typed = opts.type_text.map(|t| {
+                            // "\n" escapes become real newlines
+                            t.replace("\\n", "\n")
+                        });
                         let linger_end = Instant::now() + Duration::from_secs(linger);
+                        let mut type_done = false;
                         while Instant::now() < linger_end {
+                            if let Some(text) = typed.as_ref() {
+                                if !type_done && Instant::now() >= type_at {
+                                    println!(
+                                        "engine-cli: typing {} bytes into the console",
+                                        text.len()
+                                    );
+                                    machine.type_bytes(text.as_bytes());
+                                    type_done = true;
+                                }
+                            }
                             match machine.status() {
                                 VmStatus::Failed(e) => {
                                     println!("engine-cli: vm failed during linger: {e}");
@@ -297,6 +363,18 @@ fn run_machine_once(
                         }
                         println!("---- console tail ----");
                         println!("{}", machine.console_tail(12000));
+                        // markers that must appear once the typed commands ran
+                        let missing_typed: Vec<String> = opts
+                            .expects_typed
+                            .iter()
+                            .filter(|m| !machine.console_tail(256 * 1024).contains(m.as_str()))
+                            .cloned()
+                            .collect();
+                        if !missing_typed.is_empty() {
+                            return Err(format!(
+                                "typed-response markers not seen: {missing_typed:?}"
+                            ));
+                        }
                     } else {
                         println!("engine-cli: boot test passed");
                     }

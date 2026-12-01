@@ -57,6 +57,8 @@ pub struct Machine {
     pub mem: Arc<GuestMemory>,
     pub pio_bus: Arc<PioBus>,
     pub serial_log: Arc<Mutex<Vec<u8>>>,
+    /// The console UART; lock it to queue host input for the guest.
+    pub serial: Arc<Mutex<Serial>>,
     pub i8042: Arc<Mutex<I8042>>,
     pub vbe: Arc<Mutex<VbeCard>>,
     pub pm: Arc<Mutex<AcpiPm>>,
@@ -278,6 +280,7 @@ impl Machine {
             mem,
             pio_bus,
             serial_log,
+            serial,
             i8042,
             vbe,
             pm,
@@ -487,6 +490,14 @@ impl Machine {
                 _ => ' ',
             })
             .collect()
+    }
+
+    /// Type host input into the guest console: the bytes queue behind
+    /// the UART's RBR and surface to the guest as console input (RDAI
+    /// on IRQ 4). The guest tty buffers them, so typing before a shell
+    /// prompt is up is fine - the shell reads them once it starts.
+    pub fn type_bytes(&self, bytes: &[u8]) {
+        self.serial.lock().unwrap().rx_bytes(bytes);
     }
 
     /// Metrics snapshot.
