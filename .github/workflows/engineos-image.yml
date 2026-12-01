@@ -157,9 +157,9 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==P1==; ls /proc | wc -l\necho ==P2==; ps -A | head -40\necho ==P3==; getprop init.svc.zygote; getprop init.svc.surfaceflinger; getprop init.svc.bootanim; getprop sys.boot_completed\necho ==P4==; cat /proc/fb; ls /dev/graphics\necho ==P5==; ls /dev/binder /dev/ashmem /dev/__properties__\necho ==P6==; ls /system/lib/hw /vendor/lib/hw 2>/dev/null | grep -iE "gralloc|hwcomp|drm|egl" | head -10\necho ==P7==; cat /proc/mounts | head -10\necho ==P8==; dmesg | grep -iE "init|zygote|surface|binder" | tail -20\necho ==P9==\n' \
+            --type 'echo ==R1==; settings get global device_provisioned; settings get secure user_setup_complete\necho ==R2==; svc power stayon true; echo stayon-ok\necho ==R3==; settings put global device_provisioned 1; settings put secure user_setup_complete 1; echo provisioned\necho ==R4==; am force-stop com.android.provision 2>/dev/null; am start -a android.intent.action.MAIN -c android.intent.category.HOME; echo home-sent\necho ==R5==; dumpsys window windows | grep -E "mCurrentFocus|mFocusedApp" | head -3\necho ==R9==\n' \
             --type-delay 20 \
-            --expect-typed "==P9==" \
+            --expect-typed "==R9==" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
