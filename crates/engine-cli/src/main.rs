@@ -97,6 +97,12 @@ enum Cmd {
         /// PPM format needs no image dependency; convert on the host).
         #[arg(long = "screenshot")]
         screenshot: Option<String>,
+        /// Scheduled PS/2 pointer events during the linger window:
+        /// "T:move:DX:DY; T:click; T:wheel:DIR" where T is seconds
+        /// after the markers appear, e.g. "55:move:180:120;59:click".
+        /// Fires through the engine's IntelliMouse on IRQ 12.
+        #[arg(long = "pointer")]
+        pointer: Option<String>,
         /// Keep the VM running this many seconds after all markers appear,
         /// then print the console tail before passing (collects evidence of
         /// how far the guest boots past the required milestones).
@@ -176,6 +182,7 @@ fn main() {
                         type_delay: 0,
                         expects_typed: &[],
                         screenshot: None,
+                        pointer: &[],
                         linger: 0,
                         timeout,
                     },
@@ -200,9 +207,17 @@ fn main() {
             type_delay,
             expects_typed,
             screenshot,
+            pointer,
             linger,
             timeout,
         } => {
+            let pointer_events = match parse_pointer_spec(pointer.as_deref()) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("engine-cli: --pointer: {e}");
+                    std::process::exit(1);
+                }
+            };
             match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline).and_then(|cfg| {
                 run_machine(
                     cfg,
@@ -213,6 +228,7 @@ fn main() {
                         type_delay,
                         expects_typed: &expects_typed,
                         screenshot: screenshot.as_deref(),
+                        pointer: &pointer_events,
                         linger,
                         timeout,
                     },
@@ -262,8 +278,68 @@ struct BootTestOpts<'a> {
     expects_typed: &'a [String],
     /// Framebuffer dump prefix; PPM shots every 15 s during linger.
     screenshot: Option<&'a str>,
+    /// Scheduled PS/2 pointer events (seconds-into-linger, action).
+    pointer: &'a [(u64, PointerEvent)],
     linger: u64,
     timeout: u64,
+}
+
+/// One scheduled guest pointer action.
+#[derive(Clone, Copy, Debug)]
+enum PointerEvent {
+    /// Relative motion delta.
+    Move(i32, i32),
+    /// Left button press + release.
+    Click,
+    /// Wheel: +1 up, -1 down.
+    Wheel(i32),
+}
+
+/// Parse the --pointer schedule: "T:move:DX:DY; T:click; T:wheel:DIR".
+fn parse_pointer_spec(spec: Option<&str>) -> Result<Vec<(u64, PointerEvent)>, String> {
+    let Some(spec) = spec else {
+        return Ok(Vec::new());
+    };
+    let mut events = Vec::new();
+    for item in spec.split(';') {
+        let item = item.trim();
+        if item.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = item.split(':').map(str::trim).collect();
+        let t: u64 = parts
+            .first()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("bad time in '{item}'"))?;
+        let ev = match parts.get(1).copied().unwrap_or("") {
+            "move" => {
+                let dx: i32 = parts
+                    .get(2)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad dx in '{item}'"))?;
+                let dy: i32 = parts
+                    .get(3)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad dy in '{item}'"))?;
+                PointerEvent::Move(dx, dy)
+            }
+            "click" => PointerEvent::Click,
+            "wheel" => {
+                let dir: i32 = parts
+                    .get(2)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad dir in '{item}'"))?;
+                PointerEvent::Wheel(dir)
+            }
+            other => return Err(format!("unknown action '{other}' in '{item}'")),
+        };
+        events.push((t, ev));
+    }
+    if events.is_empty() {
+        return Err("no events in schedule".into());
+    }
+    events.sort_by_key(|(t, _)| *t);
+    Ok(events)
 }
 
 fn run_machine(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
@@ -374,6 +450,7 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                         let linger_start = Instant::now();
                         let mut type_done = false;
                         let mut next_shot = Instant::now();
+                        let mut next_pointer = 0usize;
                         while Instant::now() < linger_end {
                             if let Some(text) = typed.as_ref() {
                                 if !type_done && Instant::now() >= type_at {
@@ -383,6 +460,29 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                                     );
                                     machine.type_bytes(text.as_bytes());
                                     type_done = true;
+                                }
+                            }
+                            while next_pointer < opts.pointer.len()
+                                && linger_start.elapsed()
+                                    >= Duration::from_secs(opts.pointer[next_pointer].0)
+                            {
+                                let ev = opts.pointer[next_pointer].1;
+                                next_pointer += 1;
+                                match ev {
+                                    PointerEvent::Move(dx, dy) => {
+                                        println!("engine-cli: pointer move ({dx},{dy})");
+                                        machine.mouse_move(dx, dy);
+                                    }
+                                    PointerEvent::Click => {
+                                        println!("engine-cli: pointer click");
+                                        machine.set_mouse_buttons(1);
+                                        std::thread::sleep(Duration::from_millis(120));
+                                        machine.set_mouse_buttons(0);
+                                    }
+                                    PointerEvent::Wheel(dir) => {
+                                        println!("engine-cli: pointer wheel {dir}");
+                                        machine.mouse_wheel(dir);
+                                    }
                                 }
                             }
                             if let Some(prefix) = opts.screenshot {

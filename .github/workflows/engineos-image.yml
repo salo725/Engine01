@@ -142,11 +142,15 @@ jobs:
           # earlyprintk: the android-x86 kernel registers no 8250 console
           # without a PNP0501 ACPI device, so early printk on the UART is
           # the only guaranteed kernel output. Markers: the kernel banner,
-          # the userspace handoff, and the SRC device. NO typed input at
-          # all - the baked-in first-boot provisioning (debloat script:
-          # ro.setupwizard.mode=DISABLED + engineos-firstboot.sh) must
-          # land on the launcher home screen by itself, and the 15 s
-          # framebuffer dumps prove it.
+          # the userspace handoff, and the SRC device. No provisioning
+          # typed anymore - the baked-in first-boot script must land on
+          # the launcher home screen by itself (15 s framebuffer dumps).
+          # Then the PS/2 pointer test: at t20 the shell lists input
+          # devices and runs `getevent -c 6` (blocks on the next 6 input
+          # events); at t55-57 the boot test fires IntelliMouse moves
+          # through the i8042 AUX port, and the printed EV_REL events
+          # prove the engine's pointer input reaches Android's input
+          # stack. A blind click + wheel follow as bonus UI exercise.
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -156,6 +160,10 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
+            --type 'echo ==U1==; grep -iE "Name|Handlers" /proc/bus/input/devices | head -14\necho ==U2==; getevent -c 6\necho ==U9==\n' \
+            --type-delay 20 \
+            --expect-typed "==U9==" \
+            --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
