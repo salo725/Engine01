@@ -450,8 +450,19 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                         let linger_start = Instant::now();
                         let mut type_done = false;
                         let mut next_shot = Instant::now();
+                        let mut next_beat = Instant::now() + Duration::from_secs(5);
                         let mut next_pointer = 0usize;
                         while Instant::now() < linger_end {
+                            // heartbeat: the live CI log stays small without
+                            // the exit spam, so a hang is visible to the
+                            // second (last heartbeat + which phase follows)
+                            if Instant::now() >= next_beat {
+                                println!(
+                                    "engine-cli: linger t={}s",
+                                    linger_start.elapsed().as_secs()
+                                );
+                                next_beat += Duration::from_secs(5);
+                            }
                             if let Some(text) = typed.as_ref() {
                                 if !type_done && Instant::now() >= type_at {
                                     println!(
@@ -512,6 +523,7 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                             }
                             std::thread::sleep(Duration::from_millis(500));
                         }
+                        println!("engine-cli: linger loop ended");
                         println!("---- console tail ----");
                         println!("{}", machine.console_tail(12000));
                         // final framebuffer state (launcher / boot animation)
@@ -536,6 +548,7 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                     } else {
                         println!("engine-cli: boot test passed");
                     }
+                    println!("engine-cli: shutting down VM");
                     machine.shutdown();
                     machine.wait(10);
                     return Ok(());

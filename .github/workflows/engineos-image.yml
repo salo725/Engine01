@@ -151,7 +151,11 @@ jobs:
           # through the i8042 AUX port, and the printed EV_REL events
           # prove the engine's pointer input reaches Android's input
           # stack. A blind click + wheel follow as bonus UI exercise.
-          ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
+          # NOTE: no ENGINE01_DEBUG_EXITS - the exit-spam (2 MiB in ~10 s)
+          # filled the live-log cap in run 46699803316 and hid everything
+          # past t10s, including where the run wedged. The heartbeats
+          # ("linger t=Ns", every 5 s) make any hang visible live instead.
+          ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
             --disk engineos-9.0-r2-gaming/disk.img --disk data.img \
