@@ -162,13 +162,13 @@ jobs:
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
             --disk engineos-9.0-r2-gaming/disk.img --disk data.img \
             --mem 2048 --vcpus 2 \
-            --cmdline "earlyprintk=serial,ttyS0,115200" \
+            --cmdline "earlyprintk=serial,ttyS0,115200 i8042.noloop i8042.nomux" \
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==W1==; zcat /proc/config.gz 2>/dev/null | grep -E "CONFIG_KEYBOARD_ATKBD|CONFIG_SERIO_I8042|CONFIG_MOUSE_PS2=|CONFIG_VIRTIO_INPUT|CONFIG_HID_GENERIC" | head -6\necho ==W2==; cat /proc/cmdline\necho ==W3==; lsmod 2>/dev/null | grep -iE "psmouse|atkbd|serio" | head -5\necho ==W4==; dmesg | grep -iE "i8042|serio|psmouse|Translated|ImExPS|aux" | head -14\necho ==W5==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -14\necho ==W6==; getevent -c 6\necho ==W9==\n' \
+            --type 'echo ==X1==; ls /sys/bus/serio/devices/ 2>&1\necho ==X2==; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] \&\& echo "$d: $(cat $d/description 2>/dev/null) drv=$(readlink $d/driver 2>/dev/null)"; done\necho ==X3==; ls /sys/bus/serio/drivers/ 2>&1\necho ==X4==; dmesg | grep -iE "atkbd|ps2|serio|i8042|input:|aux" | head -18\necho ==X5==; for s in $(ls /sys/bus/serio/devices/ 2>/dev/null); do echo "$s" > /sys/bus/serio/drivers/atkbd/bind 2>&1; echo "$s" > /sys/bus/serio/drivers/psmouse/bind 2>&1; done; echo bind-done\necho ==X6==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -14\necho ==X7==; getevent -c 6\necho ==X9==\n' \
             --type-delay 20 \
-            --expect-typed "==W9==" \
+            --expect-typed "==X9==" \
             --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
