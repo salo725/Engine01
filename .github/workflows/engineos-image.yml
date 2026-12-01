@@ -166,9 +166,9 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==X1==; ls /sys/bus/serio/devices/ 2>&1\necho ==X2==; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] \&\& echo "$d: $(cat $d/description 2>/dev/null) drv=$(readlink $d/driver 2>/dev/null)"; done\necho ==X3==; ls /sys/bus/serio/drivers/ 2>&1\necho ==X4==; dmesg | grep -iE "atkbd|ps2|serio|i8042|input:|aux" | head -18\necho ==X5==; for s in $(ls /sys/bus/serio/devices/ 2>/dev/null); do echo "$s" > /sys/bus/serio/drivers/atkbd/bind 2>&1; echo "$s" > /sys/bus/serio/drivers/psmouse/bind 2>&1; done; echo bind-done\necho ==X6==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -14\necho ==X7==; getevent -c 6\necho ==X9==\n' \
+            --type 'echo ==Y1==; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] && echo "$d drv=$(readlink $d/driver 2>/dev/null)"; done\necho ==Y2==; echo serio0 > /sys/bus/serio/drivers/serio_raw/unbind; echo unbind-rc=$?\necho ==Y3==; echo serio0 > /sys/bus/serio/drivers/atkbd/bind; echo bind-rc=$?\necho ==Y4==; sleep 2; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -10\necho ==Y5==; dmesg | grep -iE "atkbd|ps2|serio|i8042|input:|aux" | tail -14\necho ==Y6==; cat /proc/interrupts | head -16\necho ==Y7==; getevent -c 6\necho ==Y9==\n' \
             --type-delay 20 \
-            --expect-typed "==X9==" \
+            --expect-typed "==Y9==" \
             --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
