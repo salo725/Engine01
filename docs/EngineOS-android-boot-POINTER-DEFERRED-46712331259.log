@@ -1,0 +1,721 @@
+engine-cli: starting VM
+engine01: vcpu0 accepted: rip=0x8000 rflags=0x2 cs=sel0x10 type11 d1 l0 g0 lim0xfffff unusable0 ss=sel0x18 type3 tr=sel0x20 type11 cr0=0x60000011 cr3=0x0 cr4=0x0 efer=0x0
+engine01: vcpu1 accepted: rip=0x8000 rflags=0x2 cs=sel0x10 type11 d1 l0 g0 lim0xfffff unusable0 ss=sel0x18 type3 tr=sel0x20 type11 cr0=0x60000011 cr3=0x0 cr4=0x0 efer=0x0
+[    0.000000] Linux version 4.19.110-android-x86_64-g066cc1d (lh@android-x86) (gcc version 4.6 20120106 (prerelease) (GCC)) #1 SMP PREEMPT Wed Mar 25 11:32:46 CST 2020
+[    0.000000] Command line: root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb androidboot.selinux=permissive androidboot.hypervisor.gralloc=default console=ttyS0 earlyprintk=serial,ttyS0,115200
+[    0.000000] KERNEL supported cpus:
+[    0.000000]   Intel GenuineIntel
+[    0.000000]   AMD AuthenticAMD
+[    0.000000]   Centaur CentaurHauls
+[    0.000000] [Firmware Bug]: TSC doesn't count with P0 frequency!
+[    0.000000] x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+[    0.000000] x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+[    0.000000] x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+[    0.000000] x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+[    0.000000] x86/fpu: Enabled xstate features 0x7, context size is 832 bytes, using 'compacted' format.
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x00000000000fffff] reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000007effffff] usable
+[    0.000000] BIOS-e820: [mem 0x000000007f000000-0x000000007fffffff] reserved
+[    0.000000] bootconsole [earlyser0] enabled
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] DMI not present or invalid.
+[    0.000000] Hypervisor detected: KVM
+[    0.000000] kvm-clock: Using msrs 4b564d01 and 4b564d00
+[    0.000001] kvm-clock: cpu 0, msr 550c8001, primary cpu clock
+[    0.000001] kvm-clock: using sched offset of 27047engine-cli: marker seen: "Linux version"
+1126 cycles
+[    0.002462] clocksource: kvm-clock: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.009028] tsc: Detected 2445.424 MHz processor
+[    0.011453] last_pfn = 0x7f000 max_arch_pfn = 0x400000000
+[    0.013950] Disabled
+[    0.014841] x86/PAT: MTRRs disabled, skipping PAT initialization too.
+[    0.017414] CPU MTRRs all blank - virtualized system.
+[    0.019516] x86/PAT: Configuration [0-7]: WB  WT  UC- UC  WB  WT  UC- UC  
+Memory KASLR using RDRAND RDTSC...
+[    0.025973] Using GB pages for direct mapping
+[    0.027264] RAMDISK: [mem 0x7eeb3000-0x7effffff]
+[    0.028570] ACPI: Early table checksum verification disabled
+[    0.030115] ACPI: RSDP 0x00000000000F0000 000024 (v02 ENGINE)
+[    0.031505] ACPI: XSDT 0x00000000000F0300 000034 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+[    0.034899] ACPI: FACP 0x00000000000F0400 000080 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+[    0.038184] ACPI: DSDT 0x00000000000F1000 000104 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+[    0.041356] ACPI: APIC 0x00000000000F0800 000052 (v01 ENGINE ENGINE01 00000001 ENGN 00000001)
+[    0.045066] Zone ranges:
+[    0.046092]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.048579]   DMA32    [mem 0x0000000001000000-0x000000007effffff]
+[    0.050925]   Normal   empty
+[    0.051614] Movable zone start for each node
+[    0.053403] Early memory node ranges
+[    0.054858]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.057391]   node   0: [mem 0x0000000000100000-0x000000007effffff]
+[    0.060834] Zeroed struct page in unavailable ranges: 4194 pages
+[    0.060836] Initmem setup node 0 [mem 0x0000000000001000-0x000000007effffff]
+[    0.169648] ACPI: PM-Timer IO Port: 0x608
+[    0.171703] IOAPIC[0]: apic_id 8, version 17, address 0xfec00000, GSI 0-23
+[    0.174726] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.177039] Using ACPI (MADT) for SMP configuration information
+[    0.179937] smpboot: Allowing 2 CPUs, 0 hotplug CPUs
+[    0.182021] [mem 0x80000000-0xffffffff] available for PCI devices
+[    0.184731] Booting paravirtualized kernel on KVM
+[    0.186303] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.189888] setup_percpu: NR_CPUS:8 nr_cpumask_bits:8 nr_cpu_ids:2 nr_node_ids:1
+[    0.199141] percpu: Embedded 43 pages/cpu s138648 r8192 d29288 u1048576
+[    0.201931] KVM setup async PF for cpu 0
+[    0.203444] kvm-stealtime: cpu 0, msr 7ca15240
+[    0.205510] Built 1 zonelists, mobility grouping on.  Total pages: 511945
+[    0.207664] Kernel command line: root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb androidboot.selinux=permissive androidboot.hypervisor.gralloc=default console=ttyS0 earlyprintk=serial,ttyS0,115200
+[    0.220718] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes)
+[    0.226083] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes)
+[    0.228447] mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.233716] Memory: 2018796K/2080376K available (12319K kernel code, 1182K rwdata, 3684K rodata, 1492K init, 1336K bss, 61580K reserved, 0K cma-reserved)
+[    0.239353] ftrace: allocating 37405 entries in 147 pages
+[    0.256299] rcu: Preemptible hierarchical RCU implementation.
+[    0.258664] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=2.
+[    0.261309] 	Tasks RCU enabled.
+[    0.262586] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.265007] NR_IRQS: 4352, nr_irqs: 440, preallocated irqs: 16
+[    0.267815] random: random: get_random_bytes called from start_kernel+0x369/0x57e with crng_init=0
+[    0.272324] Console: colour dummy device 80x25
+[    0.274258] console [ttyS0] enabled
+[    0.274258] console [ttyS0] enabled
+[    0.276275] bootconsole [earlyser0] disabled
+[    0.276275] bootconsole [earlyser0] disabled
+[    0.278718] ACPI: Core revision 20181003
+[    0.280102] APIC: Switch to symmetric I/O mode setup
+[    0.281555] KVM setup pv IPIs
+[    0.286608] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.288391] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x233fd5e8294, max_idle_ns: 440795237246 ns
+[    0.292605] Calibrating delay loop (skipped) preset value.. 4890.84 BogoMIPS (lpj=2445424)
+[    0.293604] pid_max: default: 32768 minimum: 301
+[    0.293604] Security Framework initialized
+[    0.293604] SELinux:  Initializing.
+[    0.293604] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes)
+[    0.293604] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes)
+[    0.293604] x86/cpu: Activated the Intel User Mode Instruction Prevention (UMIP) CPU feature
+[    0.293604] Last level iTLB entries: 4KB 512, 2MB 512, 4MB 256
+[    0.293604] Last level dTLB entries: 4KB 2048, 2MB 2048, 4MB 1024, 1GB 0
+[    0.293604] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.293604] Spectre V2 : Spectre mitigation: kernel not compiled with retpoline; no mitigation available!
+[    0.293604] Speculative Store Bypass: Vulnerable
+[    0.293604] Freeing SMP alternatives memory: 28K
+[    0.293604] smpboot: CPU0: AMD 19/01 (family: 0x19, model: 0x1, stepping: 0x1)
+[    0.299616] Performance Events: PMU not available due to virtualization, using software events only.
+[    0.302701] rcu: Hierarchical SRCU implementation.
+[    0.306274] NMI watchdog: Perf NMI watchdog permanently disabled
+[    0.309613] smp: Bringing up secondary CPUs ...
+[    0.318730] x86: Booting SMP configuration:
+[    0.319617] .... node  #0, CPUs:      #1
+[    0.023876] kvm-clock: cpu 1, msr 550c8041, secondary cpu clock
+[    0.023876] x86/cpu: Activated the Intel User Mode Instruction Prevention (UMIP) CPU feature
+[    0.328291] KVM setup async PF for cpu 1
+[    0.328604] kvm-stealtime: cpu 1, msr 7cb15240
+[    0.331624] smp: Brought up 1 node, 2 CPUs
+[    0.332622] smpboot: Max logical packages: 1
+[    0.333616] smpboot: Total of 2 processors activated (9781.69 BogoMIPS)
+[    0.334680] CPU1: update max cpu_capacity 1024
+[    0.335642] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.336619] futex hash table entries: 512 (order: 3, 32768 bytes)
+[    0.336777] CPU1: update max cpu_capacity 1024
+[    0.338839] pinctrl core: initialized pinctrl subsystem
+[    0.340141] RTC time: 18:19:38, date: 12/01/26
+[    0.341059] NET: Registered protocol family 16
+[    0.341723] schedtune: configured to support 6 boost groups
+[    0.342766] audit: initializing netlink subsys (disabled)
+[    0.343676] audit: type=2000 audit(1796149178.661:1): state=initialized audit_enabled=0 res=1
+[    0.344645] cpuidle: using governor ladder
+[    0.345641] cpuidle: using governor menu
+[    0.348398] KVM setup pv remote TLB flush
+[    0.348617] ACPI: bus type PCI registered
+[    0.349636] acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+[    0.350979] PCI: Using configuration type 1 for base access
+[    0.351634] PCI: Using configuration type 1 for extended access
+[    0.369147] cryptd: max_cpu_qlen set to 1000
+[    0.370884] ACPI: Added _OSI(Module Device)
+[    0.372684] ACPI: Added _OSI(Processor Device)
+[    0.375715] ACPI: Added _OSI(3.0 _SCP Extensions)
+[    0.377634] ACPI: Added _OSI(Processor Aggregator Device)
+[    0.379649] ACPI: Added _OSI(Linux-Dell-Video)
+[    0.382624] ACPI: Added _OSI(Linux-Lenovo-NV-HDMI-Audio)
+[    0.383688] ACPI: 1 ACPI AML tables successfully acquired and loaded
+[    0.386910] ACPI Error: Could not enable GlobalLock event (20181003/evxfevnt-184)
+[    0.390634] ACPI Warning: Could not enable fixed event - GlobalLock (1) (20181003/evxface-620)
+[    0.394617] ACPI Error: No response from Global Lock hardware, disabling lock (20181003/evglock-60)
+[    0.397751] ACPI: Interpreter enabled
+[    0.398653] ACPI: (supports S0 S5)
+[    0.400634] ACPI: Using IOAPIC for interrupt routing
+[    0.402648] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    0.406921] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+[    0.409640] acpi PNP0A03:00: _OSC: OS supports [ExtendedConfig ASPM ClockPM Segments MSI]
+[    0.412643] acpi PNP0A03:00: _OSC failed (AE_NOT_FOUND); disabling ASPM
+[    0.414673] PCI host bridge to bus 0000:00
+[    0.416615] pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+[    0.419640] pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+[    0.422618] pci_bus 0000:00: root bus resource [mem 0x80000000-0xfebfffff window]
+[    0.426636] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.436660] vgaarb: loaded
+[    0.437732] SCSI subsystem initialized
+[    0.439655] ACPI: bus type USB registered
+[    0.441654] usbcore: registered new interface driver usbfs
+[    0.443646] usbcore: registered new interface driver hub
+[    0.446651] usbcore: registered new device driver usb
+[    0.448656] media: Linux media interface: v0.10
+[    0.451644] videodev: Linux video capture interface: v2.00
+[    0.452650] pps_core: LinuxPPS API ver. 1 registered
+[    0.454616] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.457640] PTP clock support registered
+[    0.459808] PCI: Using ACPI for IRQ routing
+[    0.462637] clocksource: Switched to clocksource kvm-clock
+[    0.480531] VFS: Disk quotas dquot_6.6.0
+[    0.481844] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.484157] pnp: PnP ACPI init
+[    0.485422] pnp: PnP ACPI: found 1 devices
+[    0.493074] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[    0.497068] NET: Registered protocol family 2
+[    0.499202] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes)
+[    0.502693] TCP established hash table entries: 16384 (order: 5, 131072 bytes)
+[    0.506718] TCP bind hash table entries: 16384 (order: 6, 262144 bytes)
+[    0.510846] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.514579] UDP hash table entries: 1024 (order: 3, 32768 bytes)
+[    0.517573] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes)
+[    0.519946] NET: Registered protocol family 1
+[    0.521432] pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+[    0.523698] Trying to unpack rootfs image as initramfs...
+[    0.548099] Freeing initrd memory: 1332K
+[    0.549708] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x233fd5e8294, max_idle_ns: 440795237246 ns
+[    0.553038] platform rtc_cmos: registered platform RTC device (no PNP device found)
+[    0.556297] Initialise system trusted keyrings
+[    0.557995] workingset: timestamp_bits=45 max_order=19 bucket_order=0
+[    0.561530] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.563275] fuse init (API version 7.27)
+[    0.567453] NET: Registered protocol family 38
+[    0.569264] Key type asymmetric registered
+[    0.571076] Asymmetric key parser 'x509' registered
+[    0.573060] io scheduler noop registered
+[    0.574726] io scheduler deadline registered
+[    0.576650] io scheduler cfq registered (default)
+[    0.578759] io scheduler mq-deadline registered
+[    0.580091] io scheduler kyber registered
+[    0.581512] vesafb: cannot reserve video memory at 0x7f000000
+[    0.584328] vesafb: mode is 1280x720x32, linelength=5120, pages=0
+[    0.586961] vesafb: scrolling: redraw
+[    0.588757] vesafb: Truecolor: size=0:8:8:8, shift=0:16:8:0
+[    0.591384] vesafb: framebuffer at 0x7f000000, mapped to 0x00000000d3cdbef0, using 7200k, total 65536k
+[    0.755466] Console: switching to colour frame buffer device 160x45
+[    0.872079] fb0: VESA VGA frame buffer device
+[    0.874192] input: Power Button as /devices/LNXSYSTM:00/LNXPWRBN:00/input/input0
+[    0.876843] ACPI: Power Button [PWRF]
+[    0.878291] ACPI Error: Could not enable PowerButton event (20181003/evxfevnt-184)
+[    0.880871] ACPI Warning: Could not enable fixed event - PowerButton (2) (20181003/evxface-620)
+[    0.883883] button: probe of LNXPWRBN:00 failed with error -22
+[    0.886007] input: Sleep Button as /devices/LNXSYSTM:00/LNXSLPBN:00/input/input1
+[    0.888664] ACPI: Sleep Button [SLPF]
+[    0.890084] ACPI Error: Could not enable SleepButton event (20181003/evxfevnt-184)
+[    0.892879] ACPI Warning: Could not enable fixed event - SleepButton (3) (20181003/evxface-620)
+[    0.896814] button: probe of LNXSLPBN:00 failed with error -22
+[    0.900772] virtio-pci 0000:00:01.0: enabling device (0000 -> 0001)
+[    0.903103] virtio-pci 0000:00:01.0: virtio_pci: leaving for legacy driver
+[    0.906414] virtio-pci 0000:00:02.0: enabling device (0000 -> 0001)
+[    0.909344] virtio-pci 0000:00:02.0: virtio_pci: leaving for legacy driver
+[    0.911978] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.914825] 00:00: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a XScale
+[    0.918653] Linux agpgart interface v0.103
+[    0.921682] brd: module loaded
+[    0.929833] loop: module loaded
+[    0.932032] virtio_blk virtio0: [vda] 5669792 512-byte logical blocks (2.90 GB/2.70 GiB)
+[    0.936866] virtio_blk virtio1: [vdb] 524288 512-byte logical blocks (268 MB/256 MiB)
+[    0.941883] VMware PVSCSI driver - version 1.0.7.0-k
+[    0.943664] hv_vmbus: registering driver hv_storvsc
+[    0.947957] tun: Universal TUN/TAP device driver, 1.6
+[    0.950252] Fusion MPT base driver 3.04.20
+[    0.952130] Copyright (c) 1999-2008 LSI Corporation
+[    0.954309] Fusion MPT SPI Host driver 3.04.20
+[    0.956441] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    0.959329] ehci-pci: EHCI PCI platform driver
+[    0.961540] ohci_hcd: USB 1.1 'Open' Host Controller (OHCI) Driver
+[    0.964473] ohci-pci: OHCI PCI platform driver
+[    0.966501] uhci_hcd: USB Universal Host Controller Interface driver
+[    0.969232] usbcore: registered new interface driver usb-storage
+[    0.971888] usbcore: registered new interface driver ums-alauda
+[    0.974554] usbcore: registered new interface driver ums-cypress
+[    0.976638] usbcore: registered new interface driver ums-datafab
+[    0.979328] usbcore: registered new interface driver ums_eneub6250
+[    0.982054] usbcore: registered new interface driver ums-freecom
+[    0.984965] usbcore: registered new interface driver ums-isd200
+[    0.987671] usbcore: registered new interface driver ums-jumpshot
+[    0.990396] usbcore: registered new interface driver ums-onetouch
+[    0.993099] usbcore: registered new interface driver ums-realtek
+[    0.995789] usbcore: registered new interface driver ums-sddr09
+[    0.998033] usbcore: registered new interface driver ums-sddr55
+[    1.000141] usbcore: registered new interface driver ums-usbat
+[    1.002709] i8042: PNP: No PS/2 controller found.
+[    1.004552] i8042: Probing ports directly.
+[    1.623568] i8042: Can't read CTR while initializing i8042
+[    1.625829] i8042: probe of i8042 failed with error -5
+[    1.628065] hv_vmbus: registering driver hyperv_keyboard
+[    1.630005] mousedev: PS/2 mouse device common for all mice
+[    1.632267] ACPI Error: Could not enable RealTimeClock event (20181003/evxfevnt-184)
+[    1.635647] ACPI Warning: Could not enable fixed event - RealTimeClock (4) (20181003/evxface-620)
+[    1.641214] rtc_cmos rtc_cmos: registered as rtc0
+[    1.643884] rtc_cmos rtc_cmos: setting system clock to 2026-12-01 18:19:40 UTC (1796149180)
+[    1.648033] rtc_cmos rtc_cmos: alarms up to one day, y3k, 114 bytes nvram
+[    1.651000] IR Sharp protocol handler initialized
+[    1.653387] IR XMP protocol handler initialized
+[    1.655505] device-mapper: uevent: version 1.0.3
+[    1.657784] device-mapper: ioctl: 4.39.0-ioctl (2018-04-03) initialised: dm-devel@redhat.com
+[    1.661897] sdhci: Secure Digital Host Controller Interface driver
+[    1.664051] sdhci: Copyright(c) Pierre Ossman
+[    1.665740] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.667788] hidraw: raw HID events driver (C) Jiri Kosina
+[    1.670188] usbcore: registered new interface driver usbhid
+[    1.672697] usbhid: USB HID core driver
+[    1.674780] ashmem: initialized
+[    1.676698] oprofile: using NMI timer interrupt.
+[    1.680185] xt_time: kernel timezone is -0000
+[    1.682710] Initializing XFRM netlink socket
+[    1.684999] NET: Registered protocol family 10
+[    1.687679] Segment Routing with IPv6
+[    1.689599] mip6: Mobile IPv6
+[    1.690925] sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    1.693470] NET: Registered protocol family 17
+[    1.695723] NET: Registered protocol family 15
+[    1.697515] NET: Registered protocol family 35
+[    1.700534] mce: Using 32 MCE banks
+[    1.702385] AVX2 version of gcm_enc/dec engaged.
+[    1.704481] AES CTR mode by8 optimization enabled
+[    1.707700] sched_clock: Marking stable (1684819837, 22876523)->(1788154050, -80457690)
+[    1.710845] registered taskstats version 1
+[    1.712131] Loading compiled-in X.509 certificates
+[    1.713808] Key type ._fscrypt registered
+[    1.715519] Key type .fscrypt registered
+[    1.717507] Key type fscrypt-provisioning registered
+[    1.719337]   Magic number: 6:293:341
+[    1.722256] Freeing unused kernel image memory: 1492K
+[    1.723988] Write protecting the kernel read-only data: 18432k
+[    1.726427] Freeing unused kernel image memory: 2016K
+[    1.728307] Freeing unused kernel image memory: 412K
+[    1.730002] rodata_test: all tests were successful
+[    1.731666] Run /init as init process
+0000-0cf7 : PCI Bus 0000:00
+  0000-001f : dma1
+  0020-0021 : pic1
+  0040-0043 : timer0
+  0050-0053 : timer1
+  0060-0060 : keyboard
+  0064-0064 : keyboard
+  0070-0071 : rtc_cmos
+    0070-0071 : rtc0
+  0080-008f : dma page reg
+  00a0-00a1 : pic2
+  00c0-00df : dma2
+  00f0-00ff : fpu
+  03c0-03df : vesafb
+  03f8-03ff : serial
+  0600-0603 : ACPI PM1a_EVT_BLK
+  0604-0605 : ACPI PM1a_CNT_BLK
+  0608-060b : ACPI PM_TMR
+0cf8-0cff : PCI conf1
+0d00-ffff : PCI Bus 0000:00
+  c000-c01f : 0000:00:01.0
+    c000-c01f : virtio-pci-legacy
+  c020-c03f : 0000:00:02.0
+    c020-c03f : virtio-pci-legacy
+--- Engine01: partitions
+major minor  #blocks  name
+
+   1        0       8192 ram0
+   1        1       8192 ram1
+   1        2       8192 ram2
+   1        3       8192 ram3
+   1        4       8192 ram4
+   1        5       8192 ram5
+   1        6       8192 ram6
+   1        7       8192 ram7
+   1        8       8192 ram8
+   1        9       8192 ram9
+   1       10       8192 ram10
+   1       11       8192 ram11
+   1       12       8192 ram12
+   1       13       8192 ram13
+   1       14       8192 ram14
+   1       15       8192 ram15
+ 254        0    2834896 vda
+ 254       16     262144 vdb
+--- Engine01: /dev/vd nodes
+--- Engine01: ps
+  PID USER       VSZ STAT COMMAND
+    1 0         2524 S    {init} /bin/busybox sh /init
+    2 0            0 SW   [kthreadd]
+    3 0            0 IW<  [rcu_gp]
+    4 0            0 IW<  [rcu_par_gp]
+    5 0            0 IW   [kworker/0:0-eve]
+    6 0            0 IW<  [kworker/0:0H-kb]
+    7 0            0 IW   [kworker/u4:0-ev]
+    8 0            0 IW<  [mm_percpu_wq]
+    9 0            0 SW   [ksoftirqd/0]
+   10 0            0 IW   [rcu_preempt]
+   11 0            0 IW   [rcu_sched]
+   12 0            0 IW   [rcu_bh]
+   13 0            0 SW   [migration/0]
+   14 0            0 IW   [kworker/0:1-eve]
+   15 0            0 SW   [cpuhp/0]
+   16 0            0 SW   [cpuhp/1]
+   17 0            0 SW   [migration/1]
+   18 0            0 SW   [ksoftirqd/1]
+   19 0            0 IW   [kworker/1:0-eve]
+   20 0            0 IW<  [kworker/1:0H-kb]
+   21 0            0 IW   [kworker/u4:1-ev]
+   22 0            0 SW   [rcu_tasks_kthre]
+   24 0            0 IW   [kworker/1:1-eve]
+   33 0            0 SW   [kauditd]
+   53 0            0 IW   [kworker/1:2-eve]
+  110 0            0 IW   [kworker/u4:2-ev]
+  135 0            0 SW   [oom_reaper]
+  136 0            0 IW<  [writeback]
+  185 0            0 SW   [kcompactd0]
+  188 0            0 IW   [kworker/u4:3-ev]
+  390 0            0 SWN  [ksmd]
+  391 0            0 IW<  [crypto]
+  392 0            0 IW<  [kblockd]
+  423 0            0 IW<  [ata_sff]
+  445 0            0 IW<  [devfreq_wq]
+  455 0            0 SW   [watchdogd]
+  569 0            0 SW   [kswapd0]
+  639 0            0 IW<  [acpi_thermal_pm]
+  731 0            0 IW<  [kworker/0:1H]
+  735 0            0 IW<  [kworker/1:1H]
+  748 0            0 IW<  [nvme-wq]
+  751 0            0 IW<  [nvme-reset-wq]
+  753 0            0 IW<  [nvme-delete-wq]
+  819 0            0 IW<  [dm_bufio_cache]
+  831 0            0 SW   [ion_system_heap]
+  841 0            0 IW<  [ipv6_addrconf]
+  869 0            0 IW<  [kworker/u5:0]
+  875 0         2528 R    busybox ps
+--- iomem:
+00000000-00000fff : Reserved
+00001000-0009fbff : System RAM
+0009fc00-000fffff : Reserved
+  000f0000-000fffff : System ROM
+00100000-7effffff : System RAM
+  53c00000-54807d1f : Kernel code
+  54807d20-54f27aff : Kernel data
+  550b2000-551fffff : Kernel bss
+7f000000-7fffffff : Reserved
+80000000-febfffff : PCI Bus 0000:00
+fec00000-fec003ff : IOAPIC 0
+fee00000-fee00fff : Local APIC
+Detecting Android-x86...engine-cli: marker seen: "Run /init as init process"
+ found at /dev/vda
+engine-cli: marker seen: "found at /dev/vda"
+engine-cli: boot test passed; lingering 150s
+engine-cli: screenshot saved: screenshot/engineos-screen-t000.ppm
+console:/ # engine-cli: linger t=5s
+engine-cli: linger t=10s
+engine-cli: linger t=15s
+engine-cli: screenshot saved: screenshot/engineos-screen-t015.ppm
+engine-cli: linger t=20s
+engine-cli: typing 112 bytes into the console
+echo ==U1==; grep -iE "Name|Handlers" /proc/bus/input/devices | hegrep -iE "Name|Handlers" /proc/bus/input/devices | he                         <ad -14
+==U1==
+N: Name="PC Speaker"
+H: Handlers=kbd event0 
+N: Name="Android Power Button"
+H: Handlers=kbd event1 
+console:/ # echo ==U2==; getevent -c 6
+==U2==
+add device 1: /dev/input/event1
+  name:     "Android Power Button"
+could not get driver version for /dev/input/mice, Not a typewriter
+add device 2: /dev/input/event0
+  name:     "PC Speaker"
+engine-cli: linger t=25s
+engine-cli: linger t=30s
+engine-cli: screenshot saved: screenshot/engineos-screen-t030.ppm
+engine-cli: linger t=35s
+engine-cli: linger t=40s
+engine-cli: linger t=45s
+engine-cli: screenshot saved: screenshot/engineos-screen-t045.ppm
+engine-cli: linger t=50s
+engine-cli: linger t=55s
+engine-cli: pointer move (180,120)
+engine-cli: pointer move (-120,80)
+engine-cli: pointer move (60,-60)
+engine-cli: pointer click
+engine-cli: linger t=60s
+engine-cli: screenshot saved: screenshot/engineos-screen-t060.ppm
+engine-cli: pointer wheel 1
+engine-cli: linger t=65s
+engine-cli: linger t=70s
+engine-cli: linger t=75s
+engine-cli: screenshot saved: screenshot/engineos-screen-t075.ppm
+engine-cli: linger t=80s
+engine-cli: linger t=85s
+engine-cli: linger t=90s
+engine-cli: screenshot saved: screenshot/engineos-screen-t090.ppm
+engine-cli: linger t=95s
+engine-cli: linger t=100s
+engine-cli: linger t=105s
+engine-cli: screenshot saved: screenshot/engineos-screen-t105.ppm
+engine-cli: linger t=110s
+engine-cli: linger t=115s
+engine-cli: linger t=120s
+engine-cli: screenshot saved: screenshot/engineos-screen-t120.ppm
+engine-cli: linger t=125s
+engine-cli: linger t=130s
+engine-cli: linger t=135s
+engine-cli: screenshot saved: screenshot/engineos-screen-t135.ppm
+engine-cli: linger t=140s
+engine-cli: linger t=145s
+engine-cli: linger loop ended
+---- console tail ----
+16384 (order: 5, 131072 bytes)
+[    0.506718] TCP bind hash table entries: 16384 (order: 6, 262144 bytes)
+[    0.510846] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.514579] UDP hash table entries: 1024 (order: 3, 32768 bytes)
+[    0.517573] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes)
+[    0.519946] NET: Registered protocol family 1
+[    0.521432] pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+[    0.523698] Trying to unpack rootfs image as initramfs...
+[    0.548099] Freeing initrd memory: 1332K
+[    0.549708] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x233fd5e8294, max_idle_ns: 440795237246 ns
+[    0.553038] platform rtc_cmos: registered platform RTC device (no PNP device found)
+[    0.556297] Initialise system trusted keyrings
+[    0.557995] workingset: timestamp_bits=45 max_order=19 bucket_order=0
+[    0.561530] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.563275] fuse init (API version 7.27)
+[    0.567453] NET: Registered protocol family 38
+[    0.569264] Key type asymmetric registered
+[    0.571076] Asymmetric key parser 'x509' registered
+[    0.573060] io scheduler noop registered
+[    0.574726] io scheduler deadline registered
+[    0.576650] io scheduler cfq registered (default)
+[    0.578759] io scheduler mq-deadline registered
+[    0.580091] io scheduler kyber registered
+[    0.581512] vesafb: cannot reserve video memory at 0x7f000000
+[    0.584328] vesafb: mode is 1280x720x32, linelength=5120, pages=0
+[    0.586961] vesafb: scrolling: redraw
+[    0.588757] vesafb: Truecolor: size=0:8:8:8, shift=0:16:8:0
+[    0.591384] vesafb: framebuffer at 0x7f000000, mapped to 0x00000000d3cdbef0, using 7200k, total 65536k
+[    0.755466] Console: switching to colour frame buffer device 160x45
+[    0.872079] fb0: VESA VGA frame buffer device
+[    0.874192] input: Power Button as /devices/LNXSYSTM:00/LNXPWRBN:00/input/input0
+[    0.876843] ACPI: Power Button [PWRF]
+[    0.878291] ACPI Error: Could not enable PowerButton event (20181003/evxfevnt-184)
+[    0.880871] ACPI Warning: Could not enable fixed event - PowerButton (2) (20181003/evxface-620)
+[    0.883883] button: probe of LNXPWRBN:00 failed with error -22
+[    0.886007] input: Sleep Button as /devices/LNXSYSTM:00/LNXSLPBN:00/input/input1
+[    0.888664] ACPI: Sleep Button [SLPF]
+[    0.890084] ACPI Error: Could not enable SleepButton event (20181003/evxfevnt-184)
+[    0.892879] ACPI Warning: Could not enable fixed event - SleepButton (3) (20181003/evxface-620)
+[    0.896814] button: probe of LNXSLPBN:00 failed with error -22
+[    0.900772] virtio-pci 0000:00:01.0: enabling device (0000 -> 0001)
+[    0.903103] virtio-pci 0000:00:01.0: virtio_pci: leaving for legacy driver
+[    0.906414] virtio-pci 0000:00:02.0: enabling device (0000 -> 0001)
+[    0.909344] virtio-pci 0000:00:02.0: virtio_pci: leaving for legacy driver
+[    0.911978] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.914825] 00:00: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a XScale
+[    0.918653] Linux agpgart interface v0.103
+[    0.921682] brd: module loaded
+[    0.929833] loop: module loaded
+[    0.932032] virtio_blk virtio0: [vda] 5669792 512-byte logical blocks (2.90 GB/2.70 GiB)
+[    0.936866] virtio_blk virtio1: [vdb] 524288 512-byte logical blocks (268 MB/256 MiB)
+[    0.941883] VMware PVSCSI driver - version 1.0.7.0-k
+[    0.943664] hv_vmbus: registering driver hv_storvsc
+[    0.947957] tun: Universal TUN/TAP device driver, 1.6
+[    0.950252] Fusion MPT base driver 3.04.20
+[    0.952130] Copyright (c) 1999-2008 LSI Corporation
+[    0.954309] Fusion MPT SPI Host driver 3.04.20
+[    0.956441] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    0.959329] ehci-pci: EHCI PCI platform driver
+[    0.961540] ohci_hcd: USB 1.1 'Open' Host Controller (OHCI) Driver
+[    0.964473] ohci-pci: OHCI PCI platform driver
+[    0.966501] uhci_hcd: USB Universal Host Controller Interface driver
+[    0.969232] usbcore: registered new interface driver usb-storage
+[    0.971888] usbcore: registered new interface driver ums-alauda
+[    0.974554] usbcore: registered new interface driver ums-cypress
+[    0.976638] usbcore: registered new interface driver ums-datafab
+[    0.979328] usbcore: registered new interface driver ums_eneub6250
+[    0.982054] usbcore: registered new interface driver ums-freecom
+[    0.984965] usbcore: registered new interface driver ums-isd200
+[    0.987671] usbcore: registered new interface driver ums-jumpshot
+[    0.990396] usbcore: registered new interface driver ums-onetouch
+[    0.993099] usbcore: registered new interface driver ums-realtek
+[    0.995789] usbcore: registered new interface driver ums-sddr09
+[    0.998033] usbcore: registered new interface driver ums-sddr55
+[    1.000141] usbcore: registered new interface driver ums-usbat
+[    1.002709] i8042: PNP: No PS/2 controller found.
+[    1.004552] i8042: Probing ports directly.
+[    1.623568] i8042: Can't read CTR while initializing i8042
+[    1.625829] i8042: probe of i8042 failed with error -5
+[    1.628065] hv_vmbus: registering driver hyperv_keyboard
+[    1.630005] mousedev: PS/2 mouse device common for all mice
+[    1.632267] ACPI Error: Could not enable RealTimeClock event (20181003/evxfevnt-184)
+[    1.635647] ACPI Warning: Could not enable fixed event - RealTimeClock (4) (20181003/evxface-620)
+[    1.641214] rtc_cmos rtc_cmos: registered as rtc0
+[    1.643884] rtc_cmos rtc_cmos: setting system clock to 2026-12-01 18:19:40 UTC (1796149180)
+[    1.648033] rtc_cmos rtc_cmos: alarms up to one day, y3k, 114 bytes nvram
+[    1.651000] IR Sharp protocol handler initialized
+[    1.653387] IR XMP protocol handler initialized
+[    1.655505] device-mapper: uevent: version 1.0.3
+[    1.657784] device-mapper: ioctl: 4.39.0-ioctl (2018-04-03) initialised: dm-devel@redhat.com
+[    1.661897] sdhci: Secure Digital Host Controller Interface driver
+[    1.664051] sdhci: Copyright(c) Pierre Ossman
+[    1.665740] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.667788] hidraw: raw HID events driver (C) Jiri Kosina
+[    1.670188] usbcore: registered new interface driver usbhid
+[    1.672697] usbhid: USB HID core driver
+[    1.674780] ashmem: initialized
+[    1.676698] oprofile: using NMI timer interrupt.
+[    1.680185] xt_time: kernel timezone is -0000
+[    1.682710] Initializing XFRM netlink socket
+[    1.684999] NET: Registered protocol family 10
+[    1.687679] Segment Routing with IPv6
+[    1.689599] mip6: Mobile IPv6
+[    1.690925] sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    1.693470] NET: Registered protocol family 17
+[    1.695723] NET: Registered protocol family 15
+[    1.697515] NET: Registered protocol family 35
+[    1.700534] mce: Using 32 MCE banks
+[    1.702385] AVX2 version of gcm_enc/dec engaged.
+[    1.704481] AES CTR mode by8 optimization enabled
+[    1.707700] sched_clock: Marking stable (1684819837, 22876523)->(1788154050, -80457690)
+[    1.710845] registered taskstats version 1
+[    1.712131] Loading compiled-in X.509 certificates
+[    1.713808] Key type ._fscrypt registered
+[    1.715519] Key type .fscrypt registered
+[    1.717507] Key type fscrypt-provisioning registered
+[    1.719337]   Magic number: 6:293:341
+[    1.722256] Freeing unused kernel image memory: 1492K
+[    1.723988] Write protecting the kernel read-only data: 18432k
+[    1.726427] Freeing unused kernel image memory: 2016K
+[    1.728307] Freeing unused kernel image memory: 412K
+[    1.730002] rodata_test: all tests were successful
+[    1.731666] Run /init as init process
+0000-0cf7 : PCI Bus 0000:00
+  0000-001f : dma1
+  0020-0021 : pic1
+  0040-0043 : timer0
+  0050-0053 : timer1
+  0060-0060 : keyboard
+  0064-0064 : keyboard
+  0070-0071 : rtc_cmos
+    0070-0071 : rtc0
+  0080-008f : dma page reg
+  00a0-00a1 : pic2
+  00c0-00df : dma2
+  00f0-00ff : fpu
+  03c0-03df : vesafb
+  03f8-03ff : serial
+  0600-0603 : ACPI PM1a_EVT_BLK
+  0604-0605 : ACPI PM1a_CNT_BLK
+  0608-060b : ACPI PM_TMR
+0cf8-0cff : PCI conf1
+0d00-ffff : PCI Bus 0000:00
+  c000-c01f : 0000:00:01.0
+    c000-c01f : virtio-pci-legacy
+  c020-c03f : 0000:00:02.0
+    c020-c03f : virtio-pci-legacy
+--- Engine01: partitions
+major minor  #blocks  name
+
+   1        0       8192 ram0
+   1        1       8192 ram1
+   1        2       8192 ram2
+   1        3       8192 ram3
+   1        4       8192 ram4
+   1        5       8192 ram5
+   1        6       8192 ram6
+   1        7       8192 ram7
+   1        8       8192 ram8
+   1        9       8192 ram9
+   1       10       8192 ram10
+   1       11       8192 ram11
+   1       12       8192 ram12
+   1       13       8192 ram13
+   1       14       8192 ram14
+   1       15       8192 ram15
+ 254        0    2834896 vda
+ 254       16     262144 vdb
+--- Engine01: /dev/vd nodes
+--- Engine01: ps
+  PID USER       VSZ STAT COMMAND
+    1 0         2524 S    {init} /bin/busybox sh /init
+    2 0            0 SW   [kthreadd]
+    3 0            0 IW<  [rcu_gp]
+    4 0            0 IW<  [rcu_par_gp]
+    5 0            0 IW   [kworker/0:0-eve]
+    6 0            0 IW<  [kworker/0:0H-kb]
+    7 0            0 IW   [kworker/u4:0-ev]
+    8 0            0 IW<  [mm_percpu_wq]
+    9 0            0 SW   [ksoftirqd/0]
+   10 0            0 IW   [rcu_preempt]
+   11 0            0 IW   [rcu_sched]
+   12 0            0 IW   [rcu_bh]
+   13 0            0 SW   [migration/0]
+   14 0            0 IW   [kworker/0:1-eve]
+   15 0            0 SW   [cpuhp/0]
+   16 0            0 SW   [cpuhp/1]
+   17 0            0 SW   [migration/1]
+   18 0            0 SW   [ksoftirqd/1]
+   19 0            0 IW   [kworker/1:0-eve]
+   20 0            0 IW<  [kworker/1:0H-kb]
+   21 0            0 IW   [kworker/u4:1-ev]
+   22 0            0 SW   [rcu_tasks_kthre]
+   24 0            0 IW   [kworker/1:1-eve]
+   33 0            0 SW   [kauditd]
+   53 0            0 IW   [kworker/1:2-eve]
+  110 0            0 IW   [kworker/u4:2-ev]
+  135 0            0 SW   [oom_reaper]
+  136 0            0 IW<  [writeback]
+  185 0            0 SW   [kcompactd0]
+  188 0            0 IW   [kworker/u4:3-ev]
+  390 0            0 SWN  [ksmd]
+  391 0            0 IW<  [crypto]
+  392 0            0 IW<  [kblockd]
+  423 0            0 IW<  [ata_sff]
+  445 0            0 IW<  [devfreq_wq]
+  455 0            0 SW   [watchdogd]
+  569 0            0 SW   [kswapd0]
+  639 0            0 IW<  [acpi_thermal_pm]
+  731 0            0 IW<  [kworker/0:1H]
+  735 0            0 IW<  [kworker/1:1H]
+  748 0            0 IW<  [nvme-wq]
+  751 0            0 IW<  [nvme-reset-wq]
+  753 0            0 IW<  [nvme-delete-wq]
+  819 0            0 IW<  [dm_bufio_cache]
+  831 0            0 SW   [ion_system_heap]
+  841 0            0 IW<  [ipv6_addrconf]
+  869 0            0 IW<  [kworker/u5:0]
+  875 0         2528 R    busybox ps
+--- iomem:
+00000000-00000fff : Reserved
+00001000-0009fbff : System RAM
+0009fc00-000fffff : Reserved
+  000f0000-000fffff : System ROM
+00100000-7effffff : System RAM
+  53c00000-54807d1f : Kernel code
+  54807d20-54f27aff : Kernel data
+  550b2000-551fffff : Kernel bss
+7f000000-7fffffff : Reserved
+80000000-febfffff : PCI Bus 0000:00
+fec00000-fec003ff : IOAPIC 0
+fee00000-fee00fff : Local APIC
+Detecting Android-x86... found at /dev/vda
+console:/ # echo ==U1==; grep -iE "Name|Handlers" /proc/bus/input/devices | hegrep -iE "Name|Handlers" /proc/bus/input/devices | he                         <                          ad -14
+==U1==
+N: Name="PC Speaker"
+H: Handlers=kbd event0 
+N: Name="Android Power Button"
+H: Handlers=kbd event1 
+console:/ # echo ==U2==; getevent -c 6
+==U2==
+add device 1: /dev/input/event1
+  name:     "Android Power Button"
+could not get driver version for /dev/input/mice, Not a typewriter
+add device 2: /dev/input/event0
+  name:     "PC Speaker"
+
+engine-cli: screenshot saved: screenshot/engineos-screen-final.ppm
+engine-cli: typed-response markers not seen: ["==U9=="]
