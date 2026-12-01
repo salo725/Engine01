@@ -74,6 +74,15 @@ cmd package set-home-activity com.android.launcher3/com.android.launcher3.Launch
 am force-stop com.google.android.setupwizard 2>/dev/null
 am start -a android.intent.action.MAIN -c android.intent.category.HOME
 svc power stayon true
+# PS/2 mouse + keyboard drivers: android-x86 builds psmouse as a module and
+# Android has no modprobe helper, so the serio layer cannot load it when
+# the engine's AUX port registers (run 46714708128: CONFIG_MOUSE_PS2=m).
+# Load it manually - the guest's i8042 driver then binds it to the port.
+for PSM in /system/lib/modules/psmouse.ko \
+           /lib/modules/*/kernel/drivers/input/mouse/psmouse.ko \
+           /lib/modules/*/psmouse.ko; do
+  [ -f "$PSM" ] && insmod "$PSM" 2>/dev/null && break
+done
 log -t EngineOS "first-boot provisioning done"
 EOF
 cat >"$RC" <<'EOF'

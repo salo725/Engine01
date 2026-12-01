@@ -145,12 +145,14 @@ jobs:
           # the userspace handoff, and the SRC device. No provisioning
           # typed anymore - the baked-in first-boot script must land on
           # the launcher home screen by itself (15 s framebuffer dumps).
-          # Then the PS/2 pointer test: at t20 the shell lists input
-          # devices and runs `getevent -c 6` (blocks on the next 6 input
-          # events); at t55-57 the boot test fires IntelliMouse moves
-          # through the i8042 AUX port, and the printed EV_REL events
-          # prove the engine's pointer input reaches Android's input
-          # stack. A blind click + wheel follow as bonus UI exercise.
+          # Then the PS/2 pointer test: at t20 the shell checks the i8042
+          # probe (dmesg: the 0x20 CTR read now answers, so the driver
+          # initializes instead of "Can't read CTR"), the psmouse module
+          # load, the input-device list, and runs `getevent -c 6` (blocks
+          # on the next 6 input events); at t55-57 the boot test fires
+          # IntelliMouse moves through the i8042 AUX port, and the printed
+          # EV_REL events prove the engine's pointer input reaches
+          # Android's input stack. A blind click + wheel follow as bonus.
           # NOTE: no ENGINE01_DEBUG_EXITS - the exit-spam (2 MiB in ~10 s)
           # filled the live-log cap in run 46699803316 and hid everything
           # past t10s, including where the run wedged. The heartbeats
@@ -164,10 +166,12 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==V1==; zcat /proc/config.gz 2>/dev/null | grep -E "CONFIG_SERIO_I8042|CONFIG_MOUSE_PS2|CONFIG_KEYBOARD_ATKD|CONFIG_INPUT_EVDEV|CONFIG_HID_GENERIC|CONFIG_VIRTIO_INPUT" | head -8\necho ==V2==; dmesg | grep -iE "serio|i8042|psmouse|mice:|input" | head -14\necho ==V3==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -12\necho ==V9==\n' \
+            --type 'echo ==W1==; lsmod 2>/dev/null | grep -iE "psmouse|serio" | head -4\necho ==W2==; dmesg | grep -iE "i8042|serio|psmouse|Translated|ImExPS" | head -14\necho ==W3==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -12\necho ==W4==; getevent -c 6\necho ==W9==\n' \
             --type-delay 20 \
-            --expect-typed "==V9==" \
-            --linger 90 \
+            --expect-typed "==W9==" \
+            --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
+            --screenshot screenshot/engineos-screen \
+            --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence

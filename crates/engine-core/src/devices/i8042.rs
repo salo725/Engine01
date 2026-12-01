@@ -129,6 +129,16 @@ impl I8042 {
         self.kbd_queue.push(bytes);
         self.update_irq();
     }
+
+    /// Aux/mouse-device reply: goes to the MOUSE queue so the status
+    /// register reports OBF + AUX and the i8042 driver's interrupt handler
+    /// routes the byte to the aux serio port (psmouse). The same byte in the
+    /// keyboard queue is delivered to the keyboard driver instead and
+    /// psmouse times out on every command.
+    fn reply_aux(&mut self, bytes: &[u8]) {
+        self.mouse_queue.push(bytes);
+        self.update_irq();
+    }
 }
 
 impl PioDevice for I8042 {
@@ -166,16 +176,27 @@ impl PioDevice for I8042 {
         let v = value as u8;
         match port {
             PS2_CMD_PORT => match v {
+                0x20 => {
+                    // Read controller command byte (CTR): THE make-or-break
+                    // command for Linux. i8042_controller_init() self-tests
+                    // (0xAA -> 0x55) and then reads the CTR; with no reply it
+                    // times out, logs "Can't read CTR while initializing
+                    // i8042" and aborts the whole probe with -EIO - exactly
+                    // why the guest had no PS/2 keyboard or mouse input
+                    // devices at all (run 46714708128 dmesg: the built-in
+                    // i8042 driver probed our ports and gave up).
+                    self.reply(&[self.config]);
+                }
                 0x60 => self.pending = PendingCmd::WriteConfig,
                 0xD1 => self.pending = PendingCmd::WriteOutPort,
                 0xD2 => self.pending = PendingCmd::None, // passthrough to kbd
                 0xD3 => self.pending = PendingCmd::ToMouse,
                 0xD4 => self.pending = PendingCmd::ToMouse,
-                0xA7 => { /* disable aux */ }
-                0xA8 => self.mouse_enabled = true,
-                0xA9 => self.reply(&[0x00]), // aux test ok
-                0xAA => self.reply(&[0x55]), // self-test passed
-                0xAB => self.reply(&[0x00]), // kbd interface test ok
+                0xA7 => self.mouse_enabled = false, // disable aux interface
+                0xA8 => self.mouse_enabled = true,  // enable aux interface
+                0xA9 => self.reply(&[0x00]),        // aux interface test ok
+                0xAA => self.reply(&[0x55]),        // self-test passed
+                0xAB => self.reply(&[0x00]),        // kbd interface test ok
                 0xAD => self.kbd_enabled = false,
                 0xAE => self.kbd_enabled = true,
                 _ => {}
@@ -192,17 +213,25 @@ impl PioDevice for I8042 {
                 }
                 PendingCmd::ToMouse => {
                     self.pending = PendingCmd::None;
+                    // Mouse-device commands (0xD4 passthrough): every reply
+                    // comes back through the AUX port so psmouse sees it
+                    // (see reply_aux). IDs: 0x03 = IntelliMouse, i.e. the
+                    // 4-byte wheel packets flush_mouse() emits - reporting
+                    // 0x00 (3-byte standard) here desynchronizes the packet
+                    // stream, since psmouse would then read every wheel byte
+                    // as the flags byte of the next packet.
                     // Mouse commands: 0xF4 enable, 0xF5 disable, 0xF6 default,
-                    // 0xF2 identify -> IntelliMouse, 0xFF reset
+                    // 0xF2 identify, 0xFF reset.
                     match v {
                         0xF2 => {
-                            self.reply(&[0xFA, 0x00, 0x03]); // ACK + IMPS/2 ID
+                            self.reply_aux(&[0xFA, 0x03]); // ACK + IntelliMouse ID
                         }
                         0xFF => {
-                            self.reply(&[0xFA, 0xAA]);
+                            // ACK + BAT passed + device ID
+                            self.reply_aux(&[0xFA, 0xAA, 0x00]);
                         }
                         _ => {
-                            self.reply(&[0xFA]);
+                            self.reply_aux(&[0xFA]);
                         }
                     }
                 }
@@ -276,5 +305,48 @@ mod tests {
         let mut k = make();
         k.pio_write(PS2_CMD_PORT, 1, 0xAA);
         assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x55);
+    }
+
+    #[test]
+    fn read_ctr_returns_the_command_byte() {
+        // the missing 0x20 reply is what aborted the guest's whole i8042
+        // probe: "Can't read CTR while initializing i8042", error -5
+        let mut k = make();
+        k.config = 0x43;
+        k.pio_write(PS2_CMD_PORT, 1, 0x20);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x43);
+    }
+
+    #[test]
+    fn write_ctr_roundtrips() {
+        let mut k = make();
+        k.pio_write(PS2_CMD_PORT, 1, 0x60);
+        k.pio_write(PS2_DATA_PORT, 1, 0x43);
+        k.pio_write(PS2_CMD_PORT, 1, 0x20);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x43);
+    }
+
+    #[test]
+    fn aux_identify_replies_on_the_aux_port() {
+        let mut k = make();
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 0xF2);
+        // the ACK + IntelliMouse ID must surface with OBF + AUX set so the
+        // i8042 driver routes them to the aux serio port (psmouse), not
+        // the keyboard
+        assert_eq!(k.pio_read(PS2_CMD_PORT, 1) & 0x21, 0x21);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x03);
+    }
+
+    #[test]
+    fn aux_disable_then_enable_gates_packets() {
+        let mut k = make();
+        k.pio_write(PS2_CMD_PORT, 1, 0xA7);
+        k.mouse_event(5, 5, 0x01);
+        assert!(!k.mouse_queue.has_data());
+        k.pio_write(PS2_CMD_PORT, 1, 0xA8);
+        k.mouse_event(5, 5, 0x01);
+        assert!(k.mouse_queue.has_data());
     }
 }
