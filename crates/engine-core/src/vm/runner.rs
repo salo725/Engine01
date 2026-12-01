@@ -52,6 +52,14 @@ pub enum VmStatus {
 const CONSOLE_CAP: usize = 1 << 20;
 
 /// A complete virtual machine.
+/// One deferred host pointer event (see [`Machine::host_mouse`]).
+#[derive(Clone, Copy, Debug)]
+enum MouseIn {
+    Move(i32, i32),
+    Buttons(u8),
+    Wheel(i32),
+}
+
 pub struct Machine {
     pub cfg: VmConfig,
     pub mem: Arc<GuestMemory>,
@@ -75,6 +83,19 @@ pub struct Machine {
     shutdown: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     vcpu_tids: Arc<Mutex<Vec<usize>>>,
+    /// Deferred host pointer input (see [`MouseIn`]). Host threads (the
+    /// CLI driver, the UI) must NOT touch the i8042 and raise IRQ lines
+    /// directly: with the in-kernel irqchip a halted vCPU sleeps inside
+    /// KVM_RUN, and the synchronous host-side chain (i8042 lock ->
+    /// hypervisor lock -> KVM_IRQ_LINE) deadlocks against it - runs
+    /// 46699803316 and 46706481736 both wedged forever inside
+    /// `mouse_move` at the first scheduled pointer event, on an idle
+    /// guest. Instead the host side only queues an event and SIGUSR1-kicks
+    /// a vCPU (KVM_RUN returns EINTR even for an ignored signal); the
+    /// vCPU exit loop drains the queue in the same single-threaded
+    /// device context PIO exits already use - the path every working
+    /// boot run has proven safe since the first milestone.
+    host_mouse: Arc<Mutex<Vec<MouseIn>>>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
     started_at: Mutex<Option<Instant>>,
 }
@@ -297,6 +318,7 @@ impl Machine {
             shutdown: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(false)),
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
+            host_mouse: Arc::new(Mutex::new(Vec::new())),
             threads: Mutex::new(Vec::new()),
             started_at: Mutex::new(None),
         })
@@ -438,23 +460,71 @@ impl Machine {
             .key_event(make_code, extended, pressed);
     }
 
-    /// Relative mouse motion.
+    /// Relative mouse motion (queued; a vCPU injects it - see `host_mouse`).
     pub fn mouse_move(&self, dx: i32, dy: i32) {
-        self.i8042
-            .lock()
-            .unwrap()
-            .mouse_event(dx, dy, self.current_buttons());
+        self.queue_mouse(MouseIn::Move(dx, dy));
     }
 
-    /// Mouse button state: bit0 left, bit1 right, bit2 middle.
+    /// Mouse button state: bit0 left, bit1 right, bit2 middle (queued).
     pub fn set_mouse_buttons(&self, state: u8) {
-        self.i8042.lock().unwrap().mouse_event(0, 0, state);
+        self.queue_mouse(MouseIn::Buttons(state));
     }
 
-    /// Mouse wheel: +1 up, -1 down.
+    /// Mouse wheel: +1 up, -1 down (queued, one-packet transient).
     pub fn mouse_wheel(&self, dir: i32) {
-        let b = self.current_buttons() | if dir > 0 { 0x08 } else { 0x10 };
-        self.i8042.lock().unwrap().mouse_event(0, 0, b);
+        self.queue_mouse(MouseIn::Wheel(dir));
+    }
+
+    /// Queue a host pointer event and wake a vCPU to inject it.
+    fn queue_mouse(&self, ev: MouseIn) {
+        if let Ok(mut q) = self.host_mouse.lock() {
+            q.push(ev);
+        }
+        self.kick_one_vcpu();
+    }
+
+    /// Wake one vCPU so it drains the host input queue; a halted vCPU
+    /// sits blocked inside KVM_RUN until this signal (EINTR).
+    fn kick_one_vcpu(&self) {
+        #[cfg(unix)]
+        {
+            if let Ok(tids) = self.vcpu_tids.lock() {
+                if let Some(&t) = tids.first() {
+                    // SAFETY: the thread registered a live pthread id at start.
+                    unsafe {
+                        libc::pthread_kill(t as libc::pthread_t, libc::SIGUSR1);
+                    }
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            // WHPX: vCPUs exit frequently; the queue drains at the next exit.
+        }
+    }
+
+    /// Drain deferred host pointer events into the i8042 from this
+    /// (vCPU exit-loop) thread - the same device context PIO exits use.
+    fn drain_host_mouse(&self) {
+        let evs: Vec<MouseIn> = self
+            .host_mouse
+            .lock()
+            .map(|mut q| std::mem::take(&mut *q))
+            .unwrap_or_default();
+        for ev in evs {
+            let buttons = self.current_buttons();
+            let (dx, dy, b) = match ev {
+                MouseIn::Move(dx, dy) => (dx, dy, buttons),
+                MouseIn::Buttons(b) => (0, 0, b),
+                // wheel bits ride in the button byte for one packet
+                MouseIn::Wheel(d) => (0, 0, buttons | if d > 0 { 0x08 } else { 0x10 }),
+            };
+            self.i8042.lock().unwrap().mouse_event(dx, dy, b);
+            if matches!(ev, MouseIn::Wheel(_)) {
+                // reset the transient wheel bits stored in the device
+                self.i8042.lock().unwrap().mouse_event(0, 0, buttons);
+            }
+        }
     }
 
     fn current_buttons(&self) -> u8 {
@@ -535,6 +605,7 @@ impl Machine {
                 std::thread::sleep(std::time::Duration::from_millis(5));
                 continue;
             }
+            self.drain_host_mouse();
             let exit = match vcpu.run(reply) {
                 Ok(e) => e,
                 Err(e) => {
