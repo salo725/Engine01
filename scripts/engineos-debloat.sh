@@ -50,6 +50,42 @@ echo "dalvik.vm.heapsize=256m"      | sudo tee -a "$BP" >/dev/null
 echo "dalvik.vm.heapgrowthlimit=192m" | sudo tee -a "$BP" >/dev/null
 echo "ro.config.low_ram=false"      | sudo tee -a "$BP" >/dev/null
 echo "ro.sf.lcd_density=240"        | sudo tee -a "$BP" >/dev/null
+# Boot straight to the launcher: the GMS setup wizard honors this and
+# never claims HOME (belt-and-braces: the first-boot script below also
+# disables it and pins the launcher).
+echo "ro.setupwizard.mode=DISABLED" | sudo tee -a "$BP" >/dev/null
+
+echo "== Installing the first-boot provisioning script =="
+# Idempotent provisioning, run by init at sys.boot_completed on every
+# boot: provision the device, kill the setup wizard, make the AOSP
+# launcher the default home, go there, and keep the display awake.
+# This is what the CI boot test typed by hand across runs 46673912275
+# .. 46683902654; baked in, every boot lands on the home screen with
+# no external interaction.
+FIRSTBOOT="$(mktemp)"
+RC="$(mktemp)"
+cat >"$FIRSTBOOT" <<'EOF'
+#!/system/bin/sh
+# EngineOS first-boot provisioning: straight to the launcher.
+settings put global device_provisioned 1
+settings put secure user_setup_complete 1
+pm disable-user --user 0 com.google.android.setupwizard 2>/dev/null
+cmd package set-home-activity com.android.launcher3/com.android.launcher3.Launcher 2>/dev/null
+am force-stop com.google.android.setupwizard 2>/dev/null
+am start -a android.intent.action.MAIN -c android.intent.category.HOME
+svc power stayon true
+log -t EngineOS "first-boot provisioning done"
+EOF
+cat >"$RC" <<'EOF'
+# EngineOS: provision the device straight to the launcher on every boot.
+# /system/etc/init/*.rc files are imported by init automatically (the
+# same mechanism loads surfaceflinger.rc).
+on property:sys.boot_completed=1
+    exec_background - root root -- /system/bin/sh /system/etc/engineos-firstboot.sh
+EOF
+sudo install -m 0755 "$FIRSTBOOT" "$ROOT/etc/engineos-firstboot.sh"
+sudo install -m 0644 "$RC" "$ROOT/etc/init/engineos-provision.rc"
+rm -f "$FIRSTBOOT" "$RC"
 
 echo "== Rebuilding system.img =="
 sudo rm -f "$IMG"

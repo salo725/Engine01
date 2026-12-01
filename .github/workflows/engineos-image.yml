@@ -142,12 +142,11 @@ jobs:
           # earlyprintk: the android-x86 kernel registers no 8250 console
           # without a PNP0501 ACPI device, so early printk on the UART is
           # the only guaranteed kernel output. Markers: the kernel banner,
-          # the userspace handoff, and the SRC device. Then the test turns
-          # interactive: 20 s later a diagnostic battery is typed into the
-          # Android console shell (bounded output, ==P9== confirms it all
-          # ran), and the framebuffer is dumped as PPMs every 15 s plus at
-          # linger end - to see how far Android userspace gets (zygote,
-          # bootanim, SurfaceFlinger, launcher) and what is on screen.
+          # the userspace handoff, and the SRC device. NO typed input at
+          # all - the baked-in first-boot provisioning (debloat script:
+          # ro.setupwizard.mode=DISABLED + engineos-firstboot.sh) must
+          # land on the launcher home screen by itself, and the 15 s
+          # framebuffer dumps prove it.
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -157,9 +156,6 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==T0==; settings put global device_provisioned 1; settings put secure user_setup_complete 1; svc power stayon true; echo provisioned\necho ==T1==; pm disable-user --user 0 com.google.android.setupwizard 2>&1 | tail -1; echo disabled\necho ==T2==; cmd package set-home-activity com.android.launcher3/com.android.launcher3.Launcher 2>&1 | tail -1; echo set-home-done\necho ==T3==; am force-stop com.google.android.setupwizard; am start -a android.intent.action.MAIN -c android.intent.category.HOME; echo home3-sent\necho ==T4==; dumpsys window windows | grep -E "mCurrentFocus|mFocusedApp" | head -2\necho ==T9==\n' \
-            --type-delay 20 \
-            --expect-typed "==T9==" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
