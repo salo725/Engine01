@@ -88,6 +88,18 @@ for KO in psmouse atkbd; do
     [ -f "$MOD" ] && insmod "$MOD" 2>/dev/null && break
   done
 done
+# Bind the drivers to the engine's i8042 ports (run 46733568798: both ports
+# register - KBD type 06 = SERIO_8042_XL, AUX type 01 = SERIO_8042 - and
+# both id-tables match, but the automatic bind at module load never happens
+# on this Android kernel). The manual sysfs bind is the standard fallback.
+for D in /sys/bus/serio/devices/serio*; do
+  case "$(cat "$D/description" 2>/dev/null)" in
+    "i8042 KBD port")
+      echo "$(basename "$D")" > /sys/bus/serio/drivers/atkbd/bind 2>/dev/null ;;
+    "i8042 AUX port")
+      echo "$(basename "$D")" > /sys/bus/serio/drivers/psmouse/bind 2>/dev/null ;;
+  esac
+done
 log -t EngineOS "first-boot provisioning done"
 EOF
 cat >"$RC" <<'EOF'

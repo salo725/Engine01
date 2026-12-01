@@ -166,9 +166,9 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Z1==; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] && echo "$d drv=$(readlink $d/driver 2>/dev/null) type=$(cat $d/id/type 2>/dev/null)"; done\necho ==Z2==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -12\necho ==Z3==; dmesg | grep -iE "i8042|serio|psmouse|atkbd|Translated|ImExPS|aux" | tail -14\necho ==Z4==; getevent -c 6\necho ==Z9==\n' \
+            --type 'echo ==T1==; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] && echo "$d drv=$(readlink $d/driver 2>/dev/null)"; done\necho ==T2==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -12\necho ==T3==; echo serio1 > /sys/bus/serio/drivers/psmouse/bind; echo psmouse-rc=$?\necho ==T4==; echo serio0 > /sys/bus/serio/drivers/atkbd/bind; echo atkbd-rc=$?\necho ==T5==; sleep 2; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -12\necho ==T6==; dmesg | grep -iE "i8042|serio|psmouse|atkbd|Translated|ImExPS|input:" | tail -14\necho ==T7==; getevent -c 6\necho ==T9==\n' \
             --type-delay 20 \
-            --expect-typed "==Z9==" \
+            --expect-typed "==T9==" \
             --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
