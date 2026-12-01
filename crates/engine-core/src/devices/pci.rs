@@ -372,16 +372,18 @@ impl PciBus {
                 let size16 = bar.size as u16;
                 if port >= base && port < base.saturating_add(size16) {
                     let off = port - base;
-                    let mut v = 0u32;
-                    // Merge up to 4 bytes across the BAR window. Each byte
-                    // reaches the device with its BAR-RELATIVE offset - the
-                    // register map behind a decoded BAR starts at 0, exactly
-                    // like on real PCI devices. Handing the ABSOLUTE port
-                    // over instead made every virtio register read fall
-                    // into the device-config catch-all (port >= CONFIG), so
-                    // the queue-size register read 0 and every virtio_blk
-                    // probe failed with -ENOENT.
                     let n = size.min(4) as u16;
+                    // Devices behind a decoded BAR receive the ORIGINAL
+                    // BAR-relative access in one call - register maps there
+                    // are width-aware (a 32-bit host-features read, a
+                    // 16-bit queue-size read), and splitting an access into
+                    // single bytes serves every byte as a different
+                    // register read, returning 0s. Only an access crossing
+                    // the window edge is merged per byte.
+                    if off + n <= size16 {
+                        return slot.dev.lock().unwrap().pio_read(off, size);
+                    }
+                    let mut v = 0u32;
                     for i in 0..n {
                         if off + i < size16 {
                             let byte = slot.dev.lock().unwrap().pio_read(off + i, 1) as u8;
@@ -413,9 +415,13 @@ impl PciBus {
                 let size16 = bar.size as u16;
                 if port >= base && port < base.saturating_add(size16) {
                     let off = port - base;
-                    // BAR-relative offsets on the write path too (see
-                    // io_forward_read).
                     let n = size.min(4) as u16;
+                    // The original access in one call, width preserved (see
+                    // io_forward_read); per-byte only at the window edge.
+                    if off + n <= size16 {
+                        slot.dev.lock().unwrap().pio_write(off, size, value);
+                        return;
+                    }
                     for i in 0..n {
                         if off + i < size16 {
                             slot.dev.lock().unwrap().pio_write(
@@ -497,16 +503,17 @@ mod tests {
 
     /// A minimal legacy-virtio-like function used for bus tests.
     struct FakeFunc {
-        /// last (port, value) seen via the I/O BAR
-        last_io: (u16, u32),
+        /// last (port, size, value) seen via the I/O BAR
+        last_io: (u16, u8, u32),
     }
 
     impl PioDevice for FakeFunc {
-        fn pio_read(&mut self, port: u16, _size: u8) -> u32 {
-            port as u32 // echo the port the device was served
+        fn pio_read(&mut self, port: u16, size: u8) -> u32 {
+            // echo the port AND the access width the device was served
+            port as u32 | ((size as u32) << 8)
         }
-        fn pio_write(&mut self, port: u16, _size: u8, value: u32) {
-            self.last_io = (port, value);
+        fn pio_write(&mut self, port: u16, size: u8, value: u32) {
+            self.last_io = (port, size, value);
         }
     }
 
@@ -538,7 +545,7 @@ mod tests {
     #[test]
     fn register_and_sizing() {
         let mut bus = PciBus::new();
-        bus.register(Arc::new(Mutex::new(FakeFunc { last_io: (0, 0) })));
+        bus.register(Arc::new(Mutex::new(FakeFunc { last_io: (0, 0, 0) })));
         // device 0 is the host bridge, device 1 the registered function
         assert_eq!(bus.len(), 2);
 
@@ -602,7 +609,7 @@ mod tests {
 
     #[test]
     fn io_disabled_until_command() {
-        let f = Arc::new(Mutex::new(FakeFunc { last_io: (0, 0) }));
+        let f = Arc::new(Mutex::new(FakeFunc { last_io: (0, 0, 0) }));
         let mut bus = PciBus::new();
         bus.register(f.clone());
         let addr = 0x8000_0000u32 | (1 << 11);
@@ -616,13 +623,13 @@ mod tests {
         // enable I/O space in the command register
         bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x04);
         bus.pio_write(PCI_CONF_DATA, 2, 0x0001);
-        // the device echoes the port it was served (BAR-relative)
-        assert_eq!(bus.pio_read(base + 3, 1), 3);
+        // the device echoes the port and width it was served (BAR-relative)
+        assert_eq!(bus.pio_read(base + 3, 1), 0x0103);
     }
 
     #[test]
     fn bar_io_reaches_device_with_relative_ports() {
-        let f = Arc::new(Mutex::new(FakeFunc { last_io: (0, 0) }));
+        let f = Arc::new(Mutex::new(FakeFunc { last_io: (0, 0, 0) }));
         let mut bus = PciBus::new();
         bus.register(f.clone());
         let addr = 0x8000_0000u32 | (1 << 11);
@@ -632,16 +639,18 @@ mod tests {
         // enable I/O space in the command register
         bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x04);
         bus.pio_write(PCI_CONF_DATA, 2, 0x0001);
-        // a word read at BAR offset 0x0C comes back as the two consecutive
-        // BAR-relative ports the bytes were served with. The forwarder used
-        // to hand the device ABSOLUTE ports (0xc00c/0xc00d), so every
-        // virtio register read fell into the device-config catch-all, the
-        // queue-size register read 0, and every virtio_blk probe failed
-        // with -ENOENT.
-        assert_eq!(bus.pio_read(base + 0x0C, 2), 0x0D0C);
-        // same on the write path: a word write reaches the device per byte,
-        // BAR-relative
+        // a word read at BAR offset 0x0C comes back as the echo of the
+        // port AND width the device was served: relative 0x0C, width 2.
+        // The forwarder used to hand the device ABSOLUTE ports (0xc00c),
+        // making every virtio register read fall into the device-config
+        // catch-all; it also split accesses into single bytes, making
+        // every width-aware register read (queue size, host features)
+        // read back 0 - each way failed the virtio_blk probe with
+        // -ENOENT.
+        assert_eq!(bus.pio_read(base + 0x0C, 2), 0x020C);
+        // same on the write path: the word write reaches the device as ONE
+        // BAR-relative call with the width and value preserved
         bus.pio_write(base + 0x0E, 2, 0xB6A5);
-        assert_eq!(f.lock().unwrap().last_io, (0x0F, 0xB6));
+        assert_eq!(f.lock().unwrap().last_io, (0x0E, 2, 0xB6A5));
     }
 }

@@ -170,7 +170,14 @@ impl PioDevice for VirtioPci {
             }
             (p, _) if p >= CONFIG => {
                 let off = p - CONFIG;
-                self.backend.config_read(off) as u32
+                // Multi-byte config accesses arrive here as one
+                // width-aware call (the kernel reads the block capacity
+                // with 32-bit config reads); merge the bytes little-endian.
+                let mut v = 0u32;
+                for i in 0..size.min(4) {
+                    v |= (self.backend.config_read(off + i as u16) as u32) << (8 * i);
+                }
+                v
             }
             _ => 0,
         }
@@ -216,7 +223,10 @@ impl PioDevice for VirtioPci {
             }
             p if p >= CONFIG => {
                 let off = p - CONFIG;
-                self.backend.config_write(off, value as u8);
+                for i in 0..size.min(4) {
+                    self.backend
+                        .config_write(off + i as u16, ((value >> (8 * i)) & 0xFF) as u8);
+                }
             }
             _ => {}
         }
