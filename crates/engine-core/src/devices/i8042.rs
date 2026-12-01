@@ -200,13 +200,36 @@ impl PioDevice for I8042 {
                 0xD2 => self.pending = PendingCmd::KbdLoop, // kbd loopback echo
                 0xD3 => self.pending = PendingCmd::AuxLoop, // aux loopback echo
                 0xD4 => self.pending = PendingCmd::ToMouse,
-                0xA7 => self.mouse_enabled = false, // disable aux interface
-                0xA8 => self.mouse_enabled = true,  // enable aux interface
-                0xA9 => self.reply(&[0x00]),        // aux interface test ok
-                0xAA => self.reply(&[0x55]),        // self-test passed
-                0xAB => self.reply(&[0x00]),        // kbd interface test ok
-                0xAD => self.kbd_enabled = false,
-                0xAE => self.kbd_enabled = true,
+                // Port enable/disable commands operate on the controller
+                // command byte (CTR): A7/A8 set/clear AUXDIS (bit 5, 0x20),
+                // AD/AE set/clear KBDDIS (bit 4, 0x10), and the CTR
+                // read-back must reflect the change - Linux's
+                // i8042_toggle_aux() (called from i8042_check_aux) sends
+                // A8 and polls the CTR up to 100 times expecting the bit
+                // to clear; with the bit never changing in the read-back
+                // it returns -1 SILENTLY, check_aux fails, and no AUX port
+                // is ever created (runs 46725257638, 46728057981: KBD port
+                // only, no aux line, no error message). The internal
+                // enabled flags additionally gate host-side packets.
+                0xA7 => {
+                    self.config |= 0x20; // disable aux interface (AUXDIS)
+                    self.mouse_enabled = false;
+                }
+                0xA8 => {
+                    self.config &= !0x20; // enable aux interface
+                    self.mouse_enabled = true;
+                }
+                0xA9 => self.reply(&[0x00]), // aux interface test ok
+                0xAA => self.reply(&[0x55]), // self-test passed
+                0xAB => self.reply(&[0x00]), // kbd interface test ok
+                0xAD => {
+                    self.config |= 0x10; // disable kbd interface (KBDDIS)
+                    self.kbd_enabled = false;
+                }
+                0xAE => {
+                    self.config &= !0x10; // enable kbd interface
+                    self.kbd_enabled = true;
+                }
                 _ => {}
             },
             PS2_DATA_PORT => match self.pending {
@@ -376,6 +399,29 @@ mod tests {
         k.pio_write(PS2_DATA_PORT, 1, 0x5a);
         assert_eq!(k.pio_read(PS2_CMD_PORT, 1) & 0x21, 0x21);
         assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x5a);
+    }
+
+    #[test]
+    fn port_enable_disable_commands_flip_the_ctr_bits() {
+        // i8042_toggle_aux (from i8042_check_aux): send 0xA7, read the CTR,
+        // expect AUXDIS (0x20) set; then 0xA8 and expect it clear. The
+        // read-back never changing is what silently killed the whole AUX
+        // port on the guest (runs 46725257638, 46728057981).
+        let mut k = make();
+        // start from the driver's init CTR: clocks enabled, IRQs off
+        k.config = 0x44;
+        k.pio_write(PS2_CMD_PORT, 1, 0xA7);
+        k.pio_write(PS2_CMD_PORT, 1, 0x20);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x64); // AUXDIS set
+        k.pio_write(PS2_CMD_PORT, 1, 0xA8);
+        k.pio_write(PS2_CMD_PORT, 1, 0x20);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x44); // AUXDIS clear
+        k.pio_write(PS2_CMD_PORT, 1, 0xAD);
+        k.pio_write(PS2_CMD_PORT, 1, 0x20);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x54); // KBDDIS set
+        k.pio_write(PS2_CMD_PORT, 1, 0xAE);
+        k.pio_write(PS2_CMD_PORT, 1, 0x20);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x44); // KBDDIS clear
     }
 
     #[test]
