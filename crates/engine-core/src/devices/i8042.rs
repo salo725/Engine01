@@ -28,6 +28,8 @@ enum PendingCmd {
     AuxLoop,
     /// 0xD2: the next data byte loops back to the KBD output.
     KbdLoop,
+    /// 0xF3 SETRATE parameter: the rate byte follows on the data port.
+    MouseRate,
 }
 
 /// i8042 keyboard/mouse controller.
@@ -47,6 +49,15 @@ pub struct I8042 {
     mouse_dy: i32,
     /// Current mouse button state: bit0 left, bit1 right, bit2 middle.
     pub mouse_buttons: u8,
+    /// The mouse device ID reported to F2 GETID. 0x00 = plain PS/2
+    /// mouse; 0x03 = IntelliMouse, the 4-byte wheel packets we emit.
+    mouse_id: u8,
+    /// The last three SETRATE values (the IntelliMouse magic
+    /// 200,100,80 switches the ID to 0x03; anything else reverts to a
+    /// plain mouse).
+    rate_history: [u8; 3],
+    /// The current sample rate (reported by E9 GETSTATUS).
+    mouse_rate: u8,
 }
 
 impl I8042 {
@@ -65,6 +76,9 @@ impl I8042 {
             mouse_dx: 0,
             mouse_dy: 0,
             mouse_buttons: 0,
+            mouse_id: 0x00,
+            rate_history: [0; 3],
+            mouse_rate: 100,
         }
     }
 
@@ -251,28 +265,69 @@ impl PioDevice for I8042 {
                     self.reply_aux(&[v]); // loopback: echo to the AUX output
                 }
                 PendingCmd::ToMouse => {
-                    self.pending = PendingCmd::None;
                     // Mouse-device commands (0xD4 passthrough): every reply
                     // comes back through the AUX port so psmouse sees it
-                    // (see reply_aux). IDs: 0x03 = IntelliMouse, i.e. the
-                    // 4-byte wheel packets flush_mouse() emits - reporting
-                    // 0x00 (3-byte standard) here desynchronizes the packet
-                    // stream, since psmouse would then read every wheel byte
-                    // as the flags byte of the next packet.
-                    // Mouse commands: 0xF4 enable, 0xF5 disable, 0xF6 default,
-                    // 0xF2 identify, 0xFF reset.
+                    // (see reply_aux). The device emulates the real
+                    // IntelliMouse ID negotiation: F2 reports a plain
+                    // 0x00 mouse until the SETRATE magic 200,100,80 (or
+                    // 200,200,80) switches it to 0x03, the 4-byte wheel
+                    // packets flush_mouse() emits. A fixed 0x03 answer is
+                    // a trap (run 46761842789): the kernel's probe
+                    // cascade runs focaltech_detect FIRST and it treats
+                    // ID 0x03 as a touchpad, then its init starves on the
+                    // 3-byte GETINFO (E9) reply we never send, restricts
+                    // the whole detection to bare 3-byte PS/2 - which
+                    // mismatches our 4-byte packets - and every probe
+                    // with a multi-byte reply (E9 GETSTATUS, the
+                    // synaptics/alps queries) burns a 500 ms timeout.
                     match v {
                         0xF2 => {
-                            self.reply_aux(&[0xFA, 0x03]); // ACK + IntelliMouse ID
+                            // GETID: ACK + current device ID
+                            self.reply_aux(&[0xFA, self.mouse_id]);
+                        }
+                        0xF3 => {
+                            // SETRATE: the rate byte follows
+                            self.pending = PendingCmd::MouseRate;
+                        }
+                        0xE9 => {
+                            // GETSTATUS: ACK + status + resolution + rate
+                            self.reply_aux(&[0xFA, 0x00, 0x02, self.mouse_rate]);
                         }
                         0xFF => {
-                            // ACK + BAT passed + device ID
+                            // RESET: ACK + BAT passed + plain-mouse ID;
+                            // the magic rate history resets too
+                            self.mouse_id = 0x00;
+                            self.rate_history = [0; 3];
+                            self.mouse_rate = 100;
                             self.reply_aux(&[0xFA, 0xAA, 0x00]);
+                        }
+                        0xF6 => {
+                            // SETDEFAULTS: back to a plain mouse
+                            self.mouse_id = 0x00;
+                            self.rate_history = [0; 3];
+                            self.mouse_rate = 100;
+                            self.reply_aux(&[0xFA]);
                         }
                         _ => {
                             self.reply_aux(&[0xFA]);
                         }
                     }
+                }
+                PendingCmd::MouseRate => {
+                    self.pending = PendingCmd::None;
+                    // The IntelliMouse magic: the last three rates
+                    // 200,100,80 (intellimouse_detect) or 200,200,80
+                    // (im_explorer_detect) promote the ID to 0x03; any
+                    // other sequence reverts to a plain 0x00 mouse.
+                    self.rate_history = [self.rate_history[1], self.rate_history[2], v];
+                    self.mouse_rate = v;
+                    let [a, b, c] = self.rate_history;
+                    self.mouse_id = if a == 200 && b >= 100 && c == 80 {
+                        0x03
+                    } else {
+                        0x00
+                    };
+                    self.reply_aux(&[0xFA]);
                 }
                 PendingCmd::None => {
                     // Keyboard commands from the guest.
@@ -370,12 +425,54 @@ mod tests {
         let mut k = make();
         k.pio_write(PS2_CMD_PORT, 1, 0xD4);
         k.pio_write(PS2_DATA_PORT, 1, 0xF2);
-        // the ACK + IntelliMouse ID must surface with OBF + AUX set so the
-        // i8042 driver routes them to the aux serio port (psmouse), not
-        // the keyboard
+        // The ACK + ID must surface with OBF + AUX set so the i8042 driver
+        // routes them to the aux serio port (psmouse), not the keyboard.
+        // A plain (freshly reset) mouse reports ID 0x00 - reporting 0x03
+        // unconditionally made the kernel's focaltech probe (which runs
+        // first in the detection cascade and matches ID 0x03) hijack and
+        // then starve the whole detection (run 46761842789).
         assert_eq!(k.pio_read(PS2_CMD_PORT, 1) & 0x21, 0x21);
         assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x00);
+    }
+
+    #[test]
+    fn intellimouse_magic_promotes_the_id() {
+        // intellimouse_detect: SETRATE 200, 100, 80, then GETID -> 0x03
+        // (IntelliMouse, the 4-byte wheel packets we emit)
+        let mut k = make();
+        for rate in [200u8, 100, 80] {
+            k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+            k.pio_write(PS2_DATA_PORT, 1, 0xF3);
+            k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+            k.pio_write(PS2_DATA_PORT, 1, rate as u32);
+        }
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 0xF2);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
         assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x03);
+        // a different rate sequence reverts to a plain mouse
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 0xF3);
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 60);
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 0xF2);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x00);
+    }
+
+    #[test]
+    fn aux_getstatus_replies_with_three_bytes() {
+        // E9 GETSTATUS: ACK + status + resolution + rate. An ACK-only
+        // reply starves every multi-byte query (logips2pp, the focaltech
+        // init) into a 500 ms timeout each.
+        let mut k = make();
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 0xE9);
+        for want in [0xFA, 0x00, 0x02, 100] {
+            assert_eq!(k.pio_read(PS2_DATA_PORT, 1), want);
+        }
     }
 
     #[test]

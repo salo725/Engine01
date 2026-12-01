@@ -166,9 +166,9 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==W1==; cat /proc/interrupts | head -14\necho ==W2==; echo serio0 > /sys/bus/serio/drivers/serio_raw/bind; echo raw0-rc=$?\necho ==W3==; echo serio1 > /sys/bus/serio/drivers/serio_raw/bind; echo raw1-rc=$?\necho ==W4==; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] && echo "$d drv=$(readlink $d/driver 2>/dev/null)"; done; ls /dev/serio_raw* 2>&1\necho ==W5==; for sr in /dev/serio_raw0 /dev/serio_raw1; do [ -e "$sr" ] && printf "\xf2" > "$sr" 2>/dev/null; done; echo sent\necho ==W6==; timeout 2 cat /dev/serio_raw0 2>/dev/null | od -An -tx1 | head -2; timeout 2 cat /dev/serio_raw1 2>/dev/null | od -An -tx1 | head -2\necho ==W7==; for d in /sys/bus/serio/devices/serio*; do [ -n "$(readlink $d/driver 2>/dev/null)" ] && echo "$(basename $d)" > "$(readlink $d/driver)/unbind" 2>/dev/null; done; echo unbound\necho ==W8==; echo serio1 > /sys/bus/serio/drivers/psmouse/bind; echo psm-rc=$?; echo serio0 > /sys/bus/serio/drivers/atkbd/bind; echo atk-rc=$?\necho ==W9==; sleep 2; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -10\necho ==WA==; getevent -c 6\necho ==WZ==\n' \
+            --type 'echo ==X1==; echo serio1 > /sys/bus/serio/drivers/psmouse/bind; echo psm-rc=$?\necho ==X2==; echo serio0 > /sys/bus/serio/drivers/atkbd/bind; echo atk-rc=$?\necho ==X3==; sleep 15; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] && echo "$d drv=$(readlink $d/driver 2>/dev/null)"; done; cat /proc/interrupts | grep -E "^ *1[12]:"\necho ==X4==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -14\necho ==X5==; dmesg | grep -iE "input:|mice:|psmouse|atkbd|serio" | tail -18\necho ==X6==; getevent -c 6\necho ==XZ==\n' \
             --type-delay 20 \
-            --expect-typed "==WZ==" \
+            --expect-typed "==XZ==" \
             --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
             --screenshot screenshot/engineos-screen \
             --linger 150 \
