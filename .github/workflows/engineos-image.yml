@@ -155,6 +155,7 @@ jobs:
             --cmdline "earlyprintk=serial,ttyS0,115200" \
             --expect "Linux version" \
             --expect "Run /init as init process" \
+            --expect "found at /dev/vda" \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
 
