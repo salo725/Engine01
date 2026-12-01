@@ -393,6 +393,26 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
     println!("engine-cli: starting VM");
     machine.start().map_err(|e| format!("machine start: {e}"))?;
 
+    // Watchdog: if the driver itself wedges (a host-side device deadlock,
+    // a hung ioctl, a stuck stdout), the CI step would idle until the
+    // 6 h job timeout with no evidence. Cap the whole boot test - markers
+    // plus linger plus grace - and exit hard from this independent
+    // thread with the console tail, so every run ends with diagnostics.
+    {
+        let m = Arc::clone(&machine);
+        let secs = opts.timeout + opts.linger + 90;
+        std::thread::Builder::new()
+            .name("engine01-watchdog".into())
+            .spawn(move || {
+                std::thread::sleep(Duration::from_secs(secs));
+                println!("engine-cli: WATCHDOG: main thread stuck for >{secs}s; forcing exit");
+                println!("---- console tail ----");
+                println!("{}", m.console_tail(4000));
+                std::process::exit(2);
+            })
+            .map_err(|e| format!("watchdog spawn: {e}"))?;
+    }
+
     let expects = opts.expects;
     if expects.is_empty() {
         let status = machine.wait(opts.timeout);
