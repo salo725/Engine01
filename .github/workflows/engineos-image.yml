@@ -142,11 +142,12 @@ jobs:
           # earlyprintk: the android-x86 kernel registers no 8250 console
           # without a PNP0501 ACPI device, so early printk on the UART is
           # the only guaranteed kernel output. Markers: the kernel banner,
-          # then the userspace handoff ("Run /init as init process" is
-          # printed when the kernel execs /init from the android-x86
-          # ramdisk). --linger keeps the VM running 150 s past the markers
-          # so the console tail shows how far Android userspace boots
-          # (device scan for SRC=, switch_root, init).
+          # the userspace handoff, and the SRC device. Then the test turns
+          # interactive: 20 s later a diagnostic battery is typed into the
+          # Android console shell (bounded output, ==P9== confirms it all
+          # ran), and the framebuffer is dumped as PPMs every 15 s plus at
+          # linger end - to see how far Android userspace gets (zygote,
+          # bootanim, SurfaceFlinger, launcher) and what is on screen.
           ENGINE01_DEBUG_EXITS=1 ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -156,9 +157,10 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ENGINE01-$(getprop ro.build.version.release)-END\ngetprop ro.product.device\nps\n' \
+            --type 'echo ==P1==; ls /proc | wc -l\necho ==P2==; ps -A | head -40\necho ==P3==; getprop init.svc.zygote; getprop init.svc.surfaceflinger; getprop init.svc.bootanim; getprop sys.boot_completed\necho ==P4==; cat /proc/fb; ls /dev/graphics\necho ==P5==; ls /dev/binder /dev/ashmem /dev/__properties__\necho ==P6==; ls /system/lib/hw /vendor/lib/hw 2>/dev/null | grep -iE "gralloc|hwcomp|drm|egl" | head -10\necho ==P7==; cat /proc/mounts | head -10\necho ==P8==; dmesg | grep -iE "init|zygote|surface|binder" | tail -20\necho ==P9==\n' \
             --type-delay 20 \
-            --expect-typed "ENGINE01-9-END" \
+            --expect-typed "==P9==" \
+            --screenshot screenshot/engineos-screen \
             --linger 150 \
             --timeout 420 2>&1 | tee boot-output.txt
 
@@ -167,4 +169,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: engineos-boot-evidence
-          path: boot-output.txt
+          path: |
+            boot-output.txt
+            screenshot/*.ppm
+          if-no-files-found: warn

@@ -92,6 +92,11 @@ enum Cmd {
         /// (repeatable; checked at the end of the linger window).
         #[arg(long = "expect-typed")]
         expects_typed: Vec<String>,
+        /// Save framebuffer dumps as PREFIX-tNN.ppm every 15 s during
+        /// the linger window, plus PREFIX-final.ppm at the end (the
+        /// PPM format needs no image dependency; convert on the host).
+        #[arg(long = "screenshot")]
+        screenshot: Option<String>,
         /// Keep the VM running this many seconds after all markers appear,
         /// then print the console tail before passing (collects evidence of
         /// how far the guest boots past the required milestones).
@@ -170,6 +175,7 @@ fn main() {
                         type_text: None,
                         type_delay: 0,
                         expects_typed: &[],
+                        screenshot: None,
                         linger: 0,
                         timeout,
                     },
@@ -193,6 +199,7 @@ fn main() {
             type_text,
             type_delay,
             expects_typed,
+            screenshot,
             linger,
             timeout,
         } => {
@@ -205,6 +212,7 @@ fn main() {
                         type_text: type_text.as_deref(),
                         type_delay,
                         expects_typed: &expects_typed,
+                        screenshot: screenshot.as_deref(),
                         linger,
                         timeout,
                     },
@@ -252,6 +260,8 @@ struct BootTestOpts<'a> {
     type_delay: u64,
     /// Markers that must appear after typing ran (checked at linger end).
     expects_typed: &'a [String],
+    /// Framebuffer dump prefix; PPM shots every 15 s during linger.
+    screenshot: Option<&'a str>,
     linger: u64,
     timeout: u64,
 }
@@ -274,6 +284,31 @@ fn run_machine(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
         }
     }
     unreachable!("retry loop always returns from its last iteration")
+}
+
+/// Save the current framebuffer as a PPM (dependency-free): one numbered
+/// shot per call site tags it, e.g. `PREFIX-t030` -> PREFIX-t030.ppm.
+fn save_framebuffer(machine: &Machine, tag: &str) -> std::io::Result<String> {
+    let (w, h, _bpp) = machine.screen_mode();
+    let stride = w as usize * 4;
+    let vram = machine.vram();
+    let mut out = Vec::with_capacity(64 + w as usize * h as usize * 3);
+    out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
+    for row in 0..h as usize {
+        let src = &vram[row * stride..row * stride + stride];
+        let mut i = 0usize;
+        while i + 3 < src.len() {
+            // BGRA framebuffer -> PPM RGB
+            out.extend_from_slice(&[src[i + 2], src[i + 1], src[i]]);
+            i += 4;
+        }
+    }
+    let path = format!("{tag}.ppm");
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, &out)?;
+    Ok(path)
 }
 
 fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
@@ -336,7 +371,9 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                             t.replace("\\n", "\n")
                         });
                         let linger_end = Instant::now() + Duration::from_secs(linger);
+                        let linger_start = Instant::now();
                         let mut type_done = false;
+                        let mut next_shot = Instant::now();
                         while Instant::now() < linger_end {
                             if let Some(text) = typed.as_ref() {
                                 if !type_done && Instant::now() >= type_at {
@@ -346,6 +383,20 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                                     );
                                     machine.type_bytes(text.as_bytes());
                                     type_done = true;
+                                }
+                            }
+                            if let Some(prefix) = opts.screenshot {
+                                if Instant::now() >= next_shot {
+                                    let t = linger_start.elapsed().as_secs();
+                                    match save_framebuffer(&machine, &format!("{prefix}-t{t:03}")) {
+                                        Ok(path) => {
+                                            println!("engine-cli: screenshot saved: {path}")
+                                        }
+                                        Err(e) => {
+                                            eprintln!("engine-cli: screenshot failed: {e}")
+                                        }
+                                    }
+                                    next_shot += Duration::from_secs(15);
                                 }
                             }
                             match machine.status() {
@@ -363,6 +414,13 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                         }
                         println!("---- console tail ----");
                         println!("{}", machine.console_tail(12000));
+                        // final framebuffer state (launcher / boot animation)
+                        if let Some(prefix) = opts.screenshot {
+                            match save_framebuffer(&machine, &format!("{prefix}-final")) {
+                                Ok(path) => println!("engine-cli: screenshot saved: {path}"),
+                                Err(e) => eprintln!("engine-cli: screenshot failed: {e}"),
+                            }
+                        }
                         // markers that must appear once the typed commands ran
                         let missing_typed: Vec<String> = opts
                             .expects_typed
