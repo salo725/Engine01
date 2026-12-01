@@ -213,7 +213,15 @@ impl PioDevice for I8042 {
                 0xD1 => self.pending = PendingCmd::WriteOutPort,
                 0xD2 => self.pending = PendingCmd::KbdLoop, // kbd loopback echo
                 0xD3 => self.pending = PendingCmd::AuxLoop, // aux loopback echo
-                0xD4 => self.pending = PendingCmd::ToMouse,
+                0xD4 => {
+                    // Every mouse-device byte arrives as its own (0xD4,
+                    // byte) pair - the kernel's i8042_aux_write wraps each
+                    // serio byte in a fresh command. The SETRATE phase must
+                    // survive the wrapper of its parameter byte.
+                    if self.pending != PendingCmd::MouseRate {
+                        self.pending = PendingCmd::ToMouse;
+                    }
+                }
                 // Port enable/disable commands operate on the controller
                 // command byte (CTR): A7/A8 set/clear AUXDIS (bit 5, 0x20),
                 // AD/AE set/clear KBDDIS (bit 4, 0x10), and the CTR
@@ -286,7 +294,10 @@ impl PioDevice for I8042 {
                             self.reply_aux(&[0xFA, self.mouse_id]);
                         }
                         0xF3 => {
-                            // SETRATE: the rate byte follows
+                            // SETRATE: ACK the command byte itself (the
+                            // kernel's ps2_do_sendbyte waits for it),
+                            // then the rate byte follows
+                            self.reply_aux(&[0xFA]);
                             self.pending = PendingCmd::MouseRate;
                         }
                         0xE9 => {
@@ -444,8 +455,12 @@ mod tests {
         for rate in [200u8, 100, 80] {
             k.pio_write(PS2_CMD_PORT, 1, 0xD4);
             k.pio_write(PS2_DATA_PORT, 1, 0xF3);
+            // the F3 command byte itself gets an ACK (ps2_do_sendbyte
+            // waits for it), then the rate parameter gets one too
+            assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
             k.pio_write(PS2_CMD_PORT, 1, 0xD4);
             k.pio_write(PS2_DATA_PORT, 1, rate as u32);
+            assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
         }
         k.pio_write(PS2_CMD_PORT, 1, 0xD4);
         k.pio_write(PS2_DATA_PORT, 1, 0xF2);
@@ -454,8 +469,10 @@ mod tests {
         // a different rate sequence reverts to a plain mouse
         k.pio_write(PS2_CMD_PORT, 1, 0xD4);
         k.pio_write(PS2_DATA_PORT, 1, 0xF3);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
         k.pio_write(PS2_CMD_PORT, 1, 0xD4);
         k.pio_write(PS2_DATA_PORT, 1, 60);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
         k.pio_write(PS2_CMD_PORT, 1, 0xD4);
         k.pio_write(PS2_DATA_PORT, 1, 0xF2);
         assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
