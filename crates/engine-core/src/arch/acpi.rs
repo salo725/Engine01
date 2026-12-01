@@ -135,12 +135,40 @@ pub fn install(mem: &GuestMemory, vcpu_count: u32) -> Result<()> {
     let madt = SdtHeader::new(b"APIC", m).to_bytes();
     mem.write(MADT_ADDR, &madt)?;
 
-    // ---- DSDT (_S5 package for clean ACPI power-off) -----------------------
-    let dsdt_body: [u8; 18] = [
-        0x10, 0x0C, 0x5F, 0x53, 0x42, 0x5F, // Scope(\_SB)
-        0x08, 0x5F, 0x53, 0x35, 0x5F, // Name(_S5_, ...)
-        0x12, 0x05, 0x04, // PkgLen=5, NumElements=4
-        0x00, 0x00, 0x00, 0x00, // four ZeroOp (SLP_TYP values)
+    // ---- DSDT (_S5 + PCI root bridge) ----------------------------------
+    // Compiled by iasl from scripts/pci-root-bridge.dsl - do not hand-edit.
+    // The _S5 package gives the kernel its S5 sleep type for clean
+    // power-off. The PCI0 device (PNP0A03) is what the kernel's ACPI PCI
+    // support needs to create the PCI root bus: without it the CONF1
+    // mechanism comes up but no root bus exists, nothing is ever
+    // enumerated (no pci 0000:00:xx devices, no virtio, no block devices)
+    // and the android-x86 init script scans an empty /dev forever. The
+    // _CRS windows mirror the engine machine: bus 0, the legacy I/O holes
+    // (0x0000-0x0cf7, 0x0d00-0xffff) and the MMIO window
+    // 0x80000000-0xfebfffff (the E820 "available for PCI devices" range).
+    let dsdt_body: [u8; 135] = [
+        0x08, 0x5f, 0x53, 0x35, 0x5f, 0x12, 0x06, 0x04, 0x00, 0x00, 0x00,
+        0x00, // Name(_S5_) Package(4), four ZeroOp
+        0x10, 0x4a, 0x07, 0x5f, 0x53, 0x42, 0x5f, // Scope(\_SB)
+        0x5b, 0x82, 0x42, 0x07, 0x50, 0x43, 0x49, 0x30, // Device(PCI0)
+        0x08, 0x5f, 0x48, 0x49, 0x44, 0x0c, 0x41, 0xd0, 0x0a, 0x03, // _HID = PNP0A03
+        0x08, 0x5f, 0x42, 0x42, 0x4e, 0x00, // _BBN = 0
+        0x08, 0x5f, 0x53, 0x45, 0x47, 0x00, // _SEG = 0
+        0x08, 0x5f, 0x43, 0x52, 0x53, 0x11, 0x40, 0x05, 0x0a, 0x4c, // _CRS = Buffer
+        0x88, 0x0d, 0x00, 0x02, 0x0c, // WordBusNumber (producer)
+        0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x01, // bus 0x0000-0x00ff
+        0x88, 0x0d, 0x00, 0x01, 0x0c, // WordIO (producer)
+        0x03, 0x00, 0x00, 0x00, 0x00, 0xf7, 0x0c, 0x00, 0x00, 0xf8, 0x0c, // io 0x0000-0x0cf7
+        0x88, 0x0d, 0x00, 0x01, 0x0c, // WordIO (producer)
+        0x03, 0x00, 0x00, 0x00, 0x0d, 0xff, 0xff, 0x00, 0x00, 0x00, 0xf3, // io 0x0d00-0xffff
+        0x87, 0x17, 0x00, // DWordMemory (producer)
+        0x00, 0x0c, 0x01, // type: memory; min/max fixed; read/write, non-cacheable
+        0x00, 0x00, 0x00, 0x00, // granularity
+        0x00, 0x00, 0x00, 0x80, // min 0x80000000
+        0xff, 0xff, 0xbf, 0xfe, // max 0xfebfffff
+        0x00, 0x00, 0x00, 0x00, // offset 0
+        0x00, 0x00, 0xc0, 0x7e, // len 0x7ec00000
+        0x79, 0x00, // EndTag
     ];
     let dsdt = SdtHeader::new(b"DSDT", dsdt_body.to_vec()).to_bytes();
     mem.write(DSDT_ADDR, &dsdt)?;
@@ -184,6 +212,33 @@ pub fn rsdp_addr() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dsdt_has_pci_root_bridge_and_s5() {
+        let mem = GuestMemory::new(512).unwrap();
+        install(&mem, 2).unwrap();
+        let mut hdr = [0u8; 36];
+        mem.read(DSDT_ADDR, &mut hdr).unwrap();
+        assert_eq!(&hdr[0..4], b"DSDT");
+        let len = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) as usize;
+        let mut whole = vec![0u8; len];
+        mem.read(DSDT_ADDR, &mut whole).unwrap();
+        let s: u32 = whole.iter().map(|b| *b as u32).sum::<u32>() & 0xFF;
+        assert_eq!(s, 0, "DSDT checksum wrong");
+        // the kernel's ACPI PCI support creates the PCI root bus only from
+        // a PNP0A03/PNP0A08 device in the DSDT; _HID = EisaId("PNP0A03")
+        // encodes as 0x41D00A03
+        let hid: &[u8] = &[0x08, 0x5f, 0x48, 0x49, 0x44, 0x0c, 0x41, 0xd0, 0x0a, 0x03];
+        assert!(
+            whole.windows(hid.len()).any(|w| w == hid),
+            "no PNP0A03 root bridge _HID in DSDT"
+        );
+        // the _S5 package (SLP_TYP 0) drives the clean power-off path
+        assert!(
+            whole.windows(4).any(|w| w == b"_S5_"),
+            "no _S5 package in DSDT"
+        );
+    }
 
     #[test]
     fn tables_are_valid() {
