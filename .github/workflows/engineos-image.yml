@@ -166,7 +166,7 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==W1==; lsmod 2>/dev/null | grep -iE "psmouse|serio" | head -4\necho ==W2==; dmesg | grep -iE "i8042|serio|psmouse|Translated|ImExPS" | head -14\necho ==W3==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -12\necho ==W4==; getevent -c 6\necho ==W9==\n' \
+            --type 'echo ==W1==; zcat /proc/config.gz 2>/dev/null | grep -E "CONFIG_KEYBOARD_ATKBD|CONFIG_SERIO_I8042|CONFIG_MOUSE_PS2=|CONFIG_VIRTIO_INPUT|CONFIG_HID_GENERIC" | head -6\necho ==W2==; cat /proc/cmdline\necho ==W3==; lsmod 2>/dev/null | grep -iE "psmouse|atkbd|serio" | head -5\necho ==W4==; dmesg | grep -iE "i8042|serio|psmouse|Translated|ImExPS|aux" | head -14\necho ==W5==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -14\necho ==W6==; getevent -c 6\necho ==W9==\n' \
             --type-delay 20 \
             --expect-typed "==W9==" \
             --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \

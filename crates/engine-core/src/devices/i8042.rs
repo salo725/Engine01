@@ -20,6 +20,14 @@ enum PendingCmd {
     WriteConfig,
     WriteOutPort,
     ToMouse,
+    /// 0xD3: the next data byte loops back to the AUX output. The Linux
+    /// driver's aux-port check writes 0x5A and expects exactly that byte
+    /// back - routed to the mouse device instead, the ACK reply fails the
+    /// check and the driver registers no AUX port at all (run 46722769024:
+    /// "serio: i8042 KBD port" but no AUX line, no ImExPS/2 device).
+    AuxLoop,
+    /// 0xD2: the next data byte loops back to the KBD output.
+    KbdLoop,
 }
 
 /// i8042 keyboard/mouse controller.
@@ -189,8 +197,8 @@ impl PioDevice for I8042 {
                 }
                 0x60 => self.pending = PendingCmd::WriteConfig,
                 0xD1 => self.pending = PendingCmd::WriteOutPort,
-                0xD2 => self.pending = PendingCmd::None, // passthrough to kbd
-                0xD3 => self.pending = PendingCmd::ToMouse,
+                0xD2 => self.pending = PendingCmd::KbdLoop, // kbd loopback echo
+                0xD3 => self.pending = PendingCmd::AuxLoop, // aux loopback echo
                 0xD4 => self.pending = PendingCmd::ToMouse,
                 0xA7 => self.mouse_enabled = false, // disable aux interface
                 0xA8 => self.mouse_enabled = true,  // enable aux interface
@@ -210,6 +218,14 @@ impl PioDevice for I8042 {
                 PendingCmd::WriteOutPort => {
                     // bit0 = A20 gate (always on), bit1 = reset
                     self.pending = PendingCmd::None;
+                }
+                PendingCmd::KbdLoop => {
+                    self.pending = PendingCmd::None;
+                    self.reply(&[v]); // loopback: echo to the kbd output
+                }
+                PendingCmd::AuxLoop => {
+                    self.pending = PendingCmd::None;
+                    self.reply_aux(&[v]); // loopback: echo to the AUX output
                 }
                 PendingCmd::ToMouse => {
                     self.pending = PendingCmd::None;
@@ -348,5 +364,27 @@ mod tests {
         k.pio_write(PS2_CMD_PORT, 1, 0xA8);
         k.mouse_event(5, 5, 0x01);
         assert!(k.mouse_queue.has_data());
+    }
+
+    #[test]
+    fn aux_loopback_echoes_the_byte_to_the_aux_port() {
+        // the driver's aux-port check: write 0x5A via 0xD3, expect the same
+        // byte back with OBF + AUX (an ACK instead of the echo is why no
+        // AUX port registered in run 46722769024)
+        let mut k = make();
+        k.pio_write(PS2_CMD_PORT, 1, 0xD3);
+        k.pio_write(PS2_DATA_PORT, 1, 0x5a);
+        assert_eq!(k.pio_read(PS2_CMD_PORT, 1) & 0x21, 0x21);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x5a);
+    }
+
+    #[test]
+    fn kbd_loopback_echoes_the_byte_to_the_kbd_port() {
+        let mut k = make();
+        k.pio_write(PS2_CMD_PORT, 1, 0xD2);
+        k.pio_write(PS2_DATA_PORT, 1, 0xa7);
+        // kbd data: OBF set, no AUX flag
+        assert_eq!(k.pio_read(PS2_CMD_PORT, 1) & 0x21, 0x01);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xa7);
     }
 }

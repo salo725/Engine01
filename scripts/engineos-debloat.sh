@@ -77,11 +77,16 @@ svc power stayon true
 # PS/2 mouse + keyboard drivers: android-x86 builds psmouse as a module and
 # Android has no modprobe helper, so the serio layer cannot load it when
 # the engine's AUX port registers (run 46714708128: CONFIG_MOUSE_PS2=m).
-# Load it manually - the guest's i8042 driver then binds it to the port.
-for PSM in /system/lib/modules/psmouse.ko \
-           /lib/modules/*/kernel/drivers/input/mouse/psmouse.ko \
-           /lib/modules/*/psmouse.ko; do
-  [ -f "$PSM" ] && insmod "$PSM" 2>/dev/null && break
+# atkbd may be modular too - load both, and the serio layer binds them to
+# the engine's i8042 ports (run 46722769024: KBD port registered but no
+# input devices; psmouse loaded via this loop, 0 users).
+for KO in psmouse atkbd; do
+  for MOD in /system/lib/modules/$KO.ko \
+             /lib/modules/*/kernel/drivers/input/mouse/$KO.ko \
+             /lib/modules/*/kernel/drivers/input/keyboard/$KO.ko \
+             /lib/modules/*/$KO.ko; do
+    [ -f "$MOD" ] && insmod "$MOD" 2>/dev/null && break
+  done
 done
 log -t EngineOS "first-boot provisioning done"
 EOF
