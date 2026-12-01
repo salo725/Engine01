@@ -373,15 +373,21 @@ impl PciBus {
                 if port >= base && port < base.saturating_add(size16) {
                     let off = port - base;
                     let mut v = 0u32;
-                    // merge up to 4 bytes across the BAR window
-                    for i in 0..size.min(4) {
-                        let p = port + i as u16;
-                        if p < base + size16 {
-                            let byte = slot.dev.lock().unwrap().pio_read(p, 1) as u8;
+                    // Merge up to 4 bytes across the BAR window. Each byte
+                    // reaches the device with its BAR-RELATIVE offset - the
+                    // register map behind a decoded BAR starts at 0, exactly
+                    // like on real PCI devices. Handing the ABSOLUTE port
+                    // over instead made every virtio register read fall
+                    // into the device-config catch-all (port >= CONFIG), so
+                    // the queue-size register read 0 and every virtio_blk
+                    // probe failed with -ENOENT.
+                    let n = size.min(4) as u16;
+                    for i in 0..n {
+                        if off + i < size16 {
+                            let byte = slot.dev.lock().unwrap().pio_read(off + i, 1) as u8;
                             v |= (byte as u32) << (8 * i);
                         }
                     }
-                    let _ = off;
                     return v;
                 }
             }
@@ -406,13 +412,17 @@ impl PciBus {
                 } as u16;
                 let size16 = bar.size as u16;
                 if port >= base && port < base.saturating_add(size16) {
-                    for i in 0..size.min(4) {
-                        let p = port + i as u16;
-                        if p < base + size16 {
-                            slot.dev
-                                .lock()
-                                .unwrap()
-                                .pio_write(p, 1, (value >> (8 * i)) & 0xFF);
+                    let off = port - base;
+                    // BAR-relative offsets on the write path too (see
+                    // io_forward_read).
+                    let n = size.min(4) as u16;
+                    for i in 0..n {
+                        if off + i < size16 {
+                            slot.dev.lock().unwrap().pio_write(
+                                off + i,
+                                1,
+                                (value >> (8 * i)) & 0xFF,
+                            );
                         }
                     }
                     return;
@@ -487,15 +497,17 @@ mod tests {
 
     /// A minimal legacy-virtio-like function used for bus tests.
     struct FakeFunc {
-        base: u16,
-        reg: u8,
+        /// last (port, value) seen via the I/O BAR
+        last_io: (u16, u32),
     }
 
     impl PioDevice for FakeFunc {
-        fn pio_read(&mut self, _port: u16, _size: u8) -> u32 {
-            self.reg as u32
+        fn pio_read(&mut self, port: u16, _size: u8) -> u32 {
+            port as u32 // echo the port the device was served
         }
-        fn pio_write(&mut self, _port: u16, _size: u8, _value: u32) {}
+        fn pio_write(&mut self, port: u16, _size: u8, value: u32) {
+            self.last_io = (port, value);
+        }
     }
 
     impl PciFunction for FakeFunc {
@@ -526,7 +538,7 @@ mod tests {
     #[test]
     fn register_and_sizing() {
         let mut bus = PciBus::new();
-        bus.register(Arc::new(Mutex::new(FakeFunc { base: 0, reg: 0x77 })));
+        bus.register(Arc::new(Mutex::new(FakeFunc { last_io: (0, 0) })));
         // device 0 is the host bridge, device 1 the registered function
         assert_eq!(bus.len(), 2);
 
@@ -590,7 +602,7 @@ mod tests {
 
     #[test]
     fn io_disabled_until_command() {
-        let f = Arc::new(Mutex::new(FakeFunc { base: 0, reg: 0x42 }));
+        let f = Arc::new(Mutex::new(FakeFunc { last_io: (0, 0) }));
         let mut bus = PciBus::new();
         bus.register(f.clone());
         let addr = 0x8000_0000u32 | (1 << 11);
@@ -600,10 +612,36 @@ mod tests {
         assert!(base >= 0xC000, "assigned io base {base:#x}");
 
         // before enabling I/O space, reads return 0
-        assert_eq!(bus.pio_read(base, 1), 0);
+        assert_eq!(bus.pio_read(base + 3, 1), 0);
         // enable I/O space in the command register
         bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x04);
         bus.pio_write(PCI_CONF_DATA, 2, 0x0001);
-        assert_eq!(bus.pio_read(base, 1), 0x42);
+        // the device echoes the port it was served (BAR-relative)
+        assert_eq!(bus.pio_read(base + 3, 1), 3);
+    }
+
+    #[test]
+    fn bar_io_reaches_device_with_relative_ports() {
+        let f = Arc::new(Mutex::new(FakeFunc { last_io: (0, 0) }));
+        let mut bus = PciBus::new();
+        bus.register(f.clone());
+        let addr = 0x8000_0000u32 | (1 << 11);
+        // the I/O base assigned to BAR0 at registration
+        bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x10);
+        let base = (bus.pio_read(PCI_CONF_DATA, 4) & !0x3) as u16;
+        // enable I/O space in the command register
+        bus.pio_write(PCI_CONF_ADDR, 4, addr | 0x04);
+        bus.pio_write(PCI_CONF_DATA, 2, 0x0001);
+        // a word read at BAR offset 0x0C comes back as the two consecutive
+        // BAR-relative ports the bytes were served with. The forwarder used
+        // to hand the device ABSOLUTE ports (0xc00c/0xc00d), so every
+        // virtio register read fell into the device-config catch-all, the
+        // queue-size register read 0, and every virtio_blk probe failed
+        // with -ENOENT.
+        assert_eq!(bus.pio_read(base + 0x0C, 2), 0x0D0C);
+        // same on the write path: a word write reaches the device per byte,
+        // BAR-relative
+        bus.pio_write(base + 0x0E, 2, 0xB6A5);
+        assert_eq!(f.lock().unwrap().last_io, (0x0F, 0xB6));
     }
 }
