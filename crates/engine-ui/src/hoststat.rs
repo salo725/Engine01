@@ -17,7 +17,11 @@ pub struct HostStats {
 
 /// Sampler that tracks deltas.
 pub struct HostSampler {
+    /// CPU sample state - only meaningful on Linux (the /proc/stat
+    /// reader); Windows uses the best-effort stub below.
+    #[cfg(target_os = "linux")]
     last_idle: u64,
+    #[cfg(target_os = "linux")]
     last_total: u64,
     last: Instant,
     pub current: HostStats,
@@ -27,7 +31,9 @@ impl HostSampler {
     /// New sampler.
     pub fn new() -> HostSampler {
         HostSampler {
+            #[cfg(target_os = "linux")]
             last_idle: 0,
+            #[cfg(target_os = "linux")]
             last_total: 0,
             last: Instant::now(),
             current: HostStats::default(),
