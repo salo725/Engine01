@@ -32,7 +32,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            p7zip-full squashfs-tools genext2fs e2fsprogs zstd wget xz-utils
+            p7zip-full squashfs-tools genext2fs e2fsprogs zstd wget xz-utils cpio
 
       - name: Cache Android-x86 ISO
         uses: actions/cache@v4
@@ -84,6 +84,35 @@ jobs:
           cargo build --release -p enginehelper --target x86_64-linux-android
           file target/x86_64-linux-android/release/enginehelper
 
+      - name: Extract kernel modules from the initrd (virtio_net, uinput)
+        # Run 46905621737 isolated the input-route blocker: the engine's
+        # virtio-net PCI device probes ("enabling device 0000:00:01.0") but
+        # no netdevice ever appears, and /system/lib/modules has neither
+        # virtio_net.ko nor uinput.ko. android-x86 ships its early-boot
+        # modules in the ISO's initrd, which the guest loses after
+        # switch_root - extract any missing ones here so the debloat step
+        # can install them into the system image for the first-boot script
+        # to load.
+        run: |
+          mkdir -p work/initrd_mods
+          ls work/iso/ | head -12
+          for I in initrd.img ramdisk.img isolinux/initrd.img; do
+            [ -f "work/iso/$I" ] || continue
+            echo "=== unpacking $I"
+            rm -rf work/initrd_unpack && mkdir -p work/initrd_unpack
+            ( cd work/initrd_unpack \
+              && (zcat "../iso/$I" 2>/dev/null || cat "../iso/$I") \
+                | cpio -idm --quiet 2>/dev/null ) || true
+            echo "--- modules found in $I:"
+            find work/initrd_unpack -name '*.ko' -printf '%P\n' | head -30
+            find work/initrd_unpack -name virtio_net.ko -o -name uinput.ko \
+              | while read -r KO; do
+                  cp "$KO" "work/initrd_mods/$(basename "$KO")"
+                done
+          done
+          echo "--- modules to install:"
+          ls -la work/initrd_mods/
+
       - name: Debloat for gaming
         env:
           # mktemp honors TMPDIR; /tmp on the runners is a small tmpfs and
@@ -92,8 +121,10 @@ jobs:
           TMPDIR: ${{ github.workspace }}/work/tmp
         run: |
           mkdir -p "$TMPDIR"
+          MODS=work/initrd_mods
+          [ -d "$MODS" ] || MODS=""
           bash scripts/engineos-debloat.sh work/system_unpacked/system.img \
-            target/x86_64-linux-android/release/enginehelper
+            target/x86_64-linux-android/release/enginehelper $MODS
 
       - name: Build the EngineOS bundle
         run: |
@@ -205,7 +236,7 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; ifconfig eth0 2>/dev/null | head -3; ls /system/lib/modules 2>/dev/null | grep -iE "virtio|uinput" | head -6; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; zcat /proc/config.gz 2>/dev/null | grep -E "CONFIG_VIRTIO_NET|CONFIG_UINPUT|CONFIG_VIRTIO_BLK|CONFIG_E1000" ; ls -la /dev/uinput 2>&1; ls /system/lib/modules 2>/dev/null | head -12; ifconfig -a 2>/dev/null | head -6; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
             --type-delay 20 \
             --expect-typed "==HELPER-TAP-OPENED-OK==" \
             --nic \

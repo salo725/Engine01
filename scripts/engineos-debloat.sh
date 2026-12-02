@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # EngineOS debloat: strip non-gaming apps/services from an Android-x86
 # ext4 system.img and apply gaming-oriented defaults.
-# Usage: engineos-debloat.sh <system.img> [enginehelper]
+# Usage: engineos-debloat.sh <system.img> [enginehelper] [module-dir]
 #   enginehelper: optional x86_64-android enginehelper binary, installed
 #   to /system/bin and started at boot (the product's host->guest input
 #   route: absolute touch/key events via uinput, connecting back through
 #   the engine's mini-NAT).
+#   module-dir: optional directory of extra kernel modules (extracted
+#   from the ISO's initrd) installed to /system/lib/modules - the image's
+#   own module set is missing virtio_net and uinput (run 46905621737).
 set -euo pipefail
 
 IMG="$1"
 HELPER="${2:-}"
+MODDIR="${3:-}"
 ROOT="$(mktemp -d)/sys"
 MNT="$(mktemp -d)"
 trap 'sudo umount -l "$MNT" 2>/dev/null || true' EXIT
@@ -144,6 +148,15 @@ sudo install -m 0644 "$RC" "$ROOT/etc/init/engineos-provision.rc"
 if [ -n "$HELPER" ]; then
   echo "== Installing enginehelper (input route) =="
   sudo install -m 0755 "$HELPER" "$ROOT/bin/enginehelper"
+fi
+if [ -n "$MODDIR" ] && [ -d "$MODDIR" ]; then
+  echo "== Installing extra kernel modules (virtio_net/uinput from the initrd) =="
+  sudo mkdir -p "$ROOT/lib/modules"
+  for KO in "$MODDIR"/*.ko; do
+    [ -f "$KO" ] || continue
+    sudo install -m 0644 "$KO" "$ROOT/lib/modules/$(basename "$KO")"
+    echo "  module: $(basename "$KO")"
+  done
 fi
 rm -f "$FIRSTBOOT" "$RC"
 
