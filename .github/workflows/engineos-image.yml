@@ -241,7 +241,7 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dmesg | grep -iE "ttyS[0-9]" | tail -4; ls -la /dev/ttyS1 /dev/uinput 2>&1; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dmesg | grep -iE "ttyS[0-9]" | tail -4; ls -la /dev/ttyS1 /dev/uinput 2>&1; getevent -lp 2>/dev/null | grep -iA9 "engine01" | head -24; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
             --type-delay 20 \
             --expect-typed "==HELPER-TAP-OPENED-OK==" \
             --nic \

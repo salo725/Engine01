@@ -428,6 +428,8 @@ fn main() {
         let a = u32::from_le_bytes(event[4..8].try_into().unwrap());
         let b = u32::from_le_bytes(event[8..12].try_into().unwrap());
         let _c = u32::from_le_bytes(event[12..16].try_into().unwrap());
+        // one line per event: the transport proof lives on the console
+        println!("enginehelper: event kind={kind} a={a} b={b}");
         match kind {
             EV_TOUCH_DOWN => {
                 tracking += 1;
