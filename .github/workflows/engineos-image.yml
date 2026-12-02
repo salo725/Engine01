@@ -149,20 +149,21 @@ jobs:
           # earlyprintk: the android-x86 kernel registers no 8250 console
           # without a PNP0501 ACPI device, so early printk on the UART is
           # the only guaranteed kernel output. Markers: the kernel banner,
-          # the userspace handoff, and the SRC device. No provisioning
-          # typed anymore - the baked-in first-boot script must land on
-          # the launcher home screen by itself (15 s framebuffer dumps).
-          # Then the PS/2 pointer test: at t20 the shell checks the i8042
-          # probe (dmesg: the 0x20 CTR read now answers, so the driver
-          # initializes instead of "Can't read CTR"), the psmouse module
-          # load, the input-device list, and runs `getevent -c 6` (blocks
-          # on the next 6 input events); at t55-57 the boot test fires
-          # IntelliMouse moves through the i8042 AUX port, and the printed
-          # EV_REL events prove the engine's pointer input reaches
-          # Android's input stack. A blind click + wheel follow as bonus.
+          # the userspace handoff, and the SRC device. The input chain is
+          # proven and archived (run 46777267557: psmouse/atkbd auto-bind
+          # at boot, getevent receives the engine's EV_REL moves), so this
+          # run is the app-open discovery: at t20 the shell waits for the
+          # launcher, dumps the live view tree (uiautomator gives exact
+          # icon bounds + labels - no guest-side coordinates exist yet),
+          # the launcher favorites DB and the package list; at t46-53 the
+          # pointer corner-clamps to (0,0) (six -128 moves; Android clamps
+          # the cursor to the screen - relative moves have no absolute
+          # home), then moves in <=127 chunks (the IntelliMouse packet
+          # is a signed byte per axis) to a best-guess icon and clicks.
+          # The XML in the log gives the true icon coordinates for the
+          # proof run. 15 s framebuffer dumps bracket the click.
           # NOTE: no ENGINE01_DEBUG_EXITS - the exit-spam (2 MiB in ~10 s)
-          # filled the live-log cap in run 46699803316 and hid everything
-          # past t10s, including where the run wedged. The heartbeats
+          # filled the live-log cap in run 46699803316. The heartbeats
           # ("linger t=Ns", every 5 s) make any hang visible live instead.
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
@@ -173,12 +174,12 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==X1==; echo serio1 > /sys/bus/serio/drivers/psmouse/bind; echo psm-rc=$?\necho ==X2==; echo serio0 > /sys/bus/serio/drivers/atkbd/bind; echo atk-rc=$?\necho ==X3==; sleep 15; for d in /sys/bus/serio/devices/serio*; do [ -e "$d" ] && echo "$d drv=$(readlink $d/driver 2>/dev/null)"; done; cat /proc/interrupts | grep -E "^ *1[12]:"\necho ==X4==; cat /proc/bus/input/devices | grep -E "Name|Handlers" | head -14\necho ==X5==; dmesg | grep -iE "input:|mice:|psmouse|atkbd|serio" | tail -18\necho ==X6==; getevent -c 6\necho ==XZ==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp"; echo ==Y3==; uiautomator dump /data/local/tmp/ui.xml 2>&1; cat /data/local/tmp/ui.xml 2>/dev/null; echo; echo ==Y4==; sqlite3 /data/data/com.android.launcher3/databases/launcher.db "select _id,title,container,screen,cellX,cellY,spanX,spanY,intent from favorites;" 2>/dev/null; echo ==Y5==; pm list packages -3; echo; pm list packages -s | grep -iE "settings|camera|gallery|files|launcher|provider|documents" ; echo ==Y6==\n' \
             --type-delay 20 \
-            --expect-typed "==XZ==" \
-            --pointer "55:move:180:120;56:move:-120:80;57:move:60:-60;59:click;61:wheel:1" \
+            --expect-typed "==Y6==" \
+            --pointer "46:move:-128:-128;46:move:-128:-128;47:move:-128:-128;47:move:-128:-128;48:move:-128:-128;48:move:-128:-128;49:move:127:127;50:move:127:127;51:move:127:127;52:move:7:127;53:move:0:112;55:click" \
             --screenshot screenshot/engineos-screen \
-            --linger 150 \
+            --linger 105 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence
