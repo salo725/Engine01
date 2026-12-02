@@ -1,12 +1,19 @@
 //! Input router: host keymap actions -> guest events.
 //!
-//! Two delivery paths:
+//! Three delivery paths, in priority order:
 //!
-//! 1. **Fast path** - enginehelper over its socket: one 16-byte write per
-//!    event, injected through uinput inside the guest. Recommended for
-//!    gaming (60+ events/sec with sub-millisecond dispatch).
-//! 2. **Fallback** - ADB `input tap`/`input keyevent` (slow; fine for UI
-//!    navigation and non-time-critical controls).
+//! 1. **Machine sink** - the owning engine's serial helper route (a
+//!    closure the UI attaches, driving the Machine's helper_* API):
+//!    events cross the engine's second UART to the guest's
+//!    enginehelper. Works with zero guest networking - which is how
+//!    the android-x86 9.0-r2 image currently ships (no virtio_net
+//!    module in the ISO at all), and what the green CI proof
+//!    validated end to end (run 46931258404).
+//! 2. **Fast path** - enginehelper over its socket: one 16-byte write
+//!    per event, injected through uinput inside the guest. For guests
+//!    with networking (TCP through the mini-NAT).
+//! 3. **Fallback** - ADB `input tap`/`input keyevent` (slow; fine for
+//!    UI navigation and non-time-critical controls).
 //!
 //! The router also owns virtual-stick state (`Move` buttons driven by
 //! WASD) and streams `TouchMove` events for the joystick and aim modes.
@@ -17,8 +24,13 @@ use engine_keymap::scancode;
 use std::collections::HashMap;
 use std::time::Duration;
 
+/// A direct guest-injection sink (the UI attaches one that drives the
+/// Machine's serial helper route).
+pub type MachineSink = Box<dyn FnMut(HelperEvent) + Send>;
+
 /// Router state.
 pub struct InputRouter {
+    machine_sink: Option<MachineSink>,
     helper: Option<HelperClient>,
     adb_port: u16,
     screen_w: i32,
@@ -41,6 +53,7 @@ impl InputRouter {
     /// New router for a guest screen of `screen_w` x `screen_h`.
     pub fn new(screen_w: u32, screen_h: u32, adb_port: u16) -> InputRouter {
         InputRouter {
+            machine_sink: None,
             helper: None,
             adb_port,
             screen_w: screen_w as i32,
@@ -55,14 +68,20 @@ impl InputRouter {
         }
     }
 
-    /// Attach a connected enginehelper (fast path).
+    /// Attach the owning engine's direct injection sink (the serial
+    /// helper route). First priority for every event.
+    pub fn attach_machine_sink(&mut self, sink: MachineSink) {
+        self.machine_sink = Some(sink);
+    }
+
+    /// Attach a connected enginehelper (TCP fast path).
     pub fn attach_helper(&mut self, helper: HelperClient) {
         self.helper = Some(helper);
     }
 
-    /// Whether the fast path is available.
-    pub fn has_helper(&self) -> bool {
-        self.helper.is_some()
+    /// Whether a low-latency path is available (machine sink or helper).
+    pub fn has_fast_path(&self) -> bool {
+        self.machine_sink.is_some() || self.helper.is_some()
     }
 
     /// Update the guest resolution (after mode changes).
@@ -102,6 +121,15 @@ impl InputRouter {
 
     /// Absolute pointer down/move/up at pixel coordinates.
     pub fn touch_pixel(&mut self, x: i32, y: i32, down: bool) {
+        if let Some(sink) = self.machine_sink.as_mut() {
+            let ev = if down {
+                HelperEvent::TouchDown { x, y }
+            } else {
+                HelperEvent::TouchUp
+            };
+            sink(ev);
+            return;
+        }
         if let Some(h) = self.helper.as_mut() {
             let ev = if down {
                 HelperEvent::TouchDown { x, y }
@@ -118,6 +146,10 @@ impl InputRouter {
 
     /// Stream a touch move (used by the joystick and aim-look).
     pub fn touch_move(&mut self, x: i32, y: i32) {
+        if let Some(sink) = self.machine_sink.as_mut() {
+            sink(HelperEvent::TouchMove { x, y });
+            return;
+        }
         if let Some(h) = self.helper.as_mut() {
             let _ = h.send(HelperEvent::TouchMove { x, y });
         }
@@ -223,11 +255,15 @@ impl InputRouter {
         }
     }
 
-    /// Inject a guest keyboard event by logical key name (fast path only
-    /// for now; falls back to `input keyevent`).
+    /// Inject a guest keyboard event by logical key name (machine sink or
+    /// helper with the EVDDEV code; falls back to `input keyevent`).
     pub fn guest_key(&mut self, logical: &str, down: bool) {
-        if let Some(h) = self.helper.as_mut() {
-            if let Some(code) = scancode::evdev_code(logical) {
+        if let Some(code) = scancode::evdev_code(logical) {
+            if let Some(sink) = self.machine_sink.as_mut() {
+                sink(HelperEvent::Key { code, down });
+                return;
+            }
+            if let Some(h) = self.helper.as_mut() {
                 let _ = h.send(HelperEvent::Key { code, down });
                 return;
             }

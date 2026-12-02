@@ -233,11 +233,13 @@ impl AppConfig {
                 height: inst.screen_h,
             },
             ps2_enabled: true,
-            // the runtime owns input routing itself (its InputRouter);
-            // when it moves onto the machine's helper route it will use
-            // the serial transport - TCP needs guest networking, which
-            // the android-x86 image currently lacks entirely
-            helper_transport: engine_core::config::HelperTransport::Off,
+            // the serial helper route (COM2 -> the guest's enginehelper ->
+            // uinput): zero guest-kernel-module dependencies - the
+            // android-x86 9.0-r2 image ships no virtio_net, so TCP through
+            // the mini-NAT (and with it ADB) has no route there, while the
+            // serial route is the CI-proven input path. The runtime's
+            // InputRouter drives it through a machine sink.
+            helper_transport: engine_core::config::HelperTransport::Serial,
         })
     }
 }

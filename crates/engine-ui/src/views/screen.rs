@@ -366,10 +366,23 @@ fn shake(app: &mut EngineApp) {
     }
 }
 
-/// One Android key event over ADB (unambiguous Android keycodes; the
-/// helper's evdev path serves taps and moves, where its low latency
-/// matters).
+/// One rail key: the machine's serial helper route (COM2 -> the guest's
+/// enginehelper -> uinput keyboard) with the EVDDEV code Android's
+/// Generic.kl maps for the rail's semantic key, falling back to the
+/// unambiguous Android keycode over ADB when the guest service is not
+/// up yet or the image has networking. Android keycodes and evdev codes
+/// are different tables - BACK is Android 4 but evdev 158 (the proof run
+/// initially pressed KEY_3 - evdev 4 - until this was untangled).
 fn android_key(app: &mut EngineApp, keycode: u16) {
+    if let Some(m) = &app.rt.machine {
+        if let Some(evdev) = rail_evdev_code(keycode) {
+            if m.helper_connected() {
+                m.helper_key(evdev, true);
+                m.helper_key(evdev, false);
+                return;
+            }
+        }
+    }
     let port = app.cfg.network.adb_host_port;
     if app.rt.is_running() {
         std::thread::spawn(move || {
@@ -377,6 +390,20 @@ fn android_key(app: &mut EngineApp, keycode: u16) {
                 let _ = adb.key_event(keycode);
             }
         });
+    }
+}
+
+/// The rail's Android keycodes mapped to the evdev codes Android's
+/// Generic.kl binds them to (the uinput keyboard speaks evdev).
+const fn rail_evdev_code(keycode: u16) -> Option<u32> {
+    match keycode {
+        4 => Some(158),   // BACK <- KEY_BACK
+        3 => Some(102),   // HOME <- KEY_HOME
+        187 => Some(163), // APP_SWITCH (Recents) <- KEY_APPSELECT
+        24 => Some(115),  // VOLUME_UP <- KEY_VOLUMEUP
+        25 => Some(114),  // VOLUME_DOWN <- KEY_VOLUMEDOWN
+        164 => Some(113), // VOLUME_MUTE <- KEY_MUTE
+        _ => None,
     }
 }
 

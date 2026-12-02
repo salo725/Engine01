@@ -1,14 +1,14 @@
-//! VM runtime: owns the machine, routes input, polls guest stats, accepts
-//! the enginehelper connection and keeps a toast/notification feed.
+//! VM runtime: owns the machine, routes input, polls guest stats, tracks
+//! the enginehelper handshake and keeps a toast/notification feed.
 
 use crate::config::AppConfig;
+use engine_bridge::helper::HelperEvent;
 use engine_bridge::input::InputRouter;
-use engine_bridge::{AdbClient, GuestStats, HelperClient, HELPER_PORT};
+use engine_bridge::{AdbClient, GuestStats};
 use engine_core::{MachineHandle, VmStatus};
 use engine_keymap::scancode;
 use engine_keymap::{ButtonMode, KeymapProfile};
 use std::collections::HashMap;
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -36,7 +36,9 @@ pub struct VmRuntime {
     pub profile: Option<KeymapProfile>,
     pub guest_stats: Option<GuestStats>,
     pub toasts: Vec<Toast>,
-    helper_listener: Option<TcpListener>,
+    /// The machine's serial helper handshake (the enginehelper inside
+    /// the guest says hello over COM2 once Android boots it).
+    pub helper_connected: bool,
     adb_port: u16,
     last_stats_poll: Instant,
     key_index: HashMap<String, Vec<(f32, f32, ButtonMode)>>,
@@ -51,7 +53,7 @@ impl VmRuntime {
             profile: None,
             guest_stats: None,
             toasts: Vec::new(),
-            helper_listener: None,
+            helper_connected: false,
             adb_port,
             last_stats_poll: Instant::now(),
             key_index: HashMap::new(),
@@ -93,26 +95,10 @@ impl VmRuntime {
             .map(|p| p.host_port)
             .unwrap_or(self.adb_port);
 
-        // host-side listener for the Android enginehelper (guest connects out
-        // to 10.0.2.2:55551 which the NAT maps to our loopback listener)
-        if vm.nic_enabled {
-            match TcpListener::bind(("127.0.0.1", HELPER_PORT)) {
-                Ok(l) => {
-                    let _ = l.set_nonblocking(true);
-                    self.helper_listener = Some(l);
-                }
-                Err(e) => {
-                    self.toast(
-                        format!("helper port {HELPER_PORT} busy ({e}); falling back to ADB input"),
-                        ToastKind::Warn,
-                    );
-                }
-            }
-        }
-
         let machine = Arc::new(engine_core::Machine::new(vm, false).map_err(|e| e.to_string())?);
         machine.start().map_err(|e| e.to_string())?;
-        self.machine = Some(MachineHandle(machine));
+        self.machine = Some(MachineHandle(machine.clone()));
+        self.helper_connected = false;
 
         let mut input = InputRouter::new(screen_w, screen_h, adb_port);
         input.set_sensitivity(cfg.input.sensitivity);
@@ -121,6 +107,23 @@ impl VmRuntime {
             input.set_stick_zone(0.16, 0.78, 0.32);
             let _ = p;
         }
+        // The machine sink: every router event drives the Machine's serial
+        // helper route (COM2 -> the guest's enginehelper -> uinput), which
+        // works with zero guest networking - the android-x86 9.0-r2 image
+        // ships no virtio_net, so the TCP helper/ADB paths have no route
+        // there, while the serial route is the CI-proven input path (run
+        // 46931258404: a tap opens Gallery, BACK returns to the launcher).
+        input.attach_machine_sink(Box::new(move |ev: HelperEvent| match ev {
+            HelperEvent::TouchDown { x, y } => {
+                machine.helper_touch_down(x.max(0) as u32, y.max(0) as u32)
+            }
+            HelperEvent::TouchMove { x, y } => {
+                machine.helper_touch_move(x.max(0) as u32, y.max(0) as u32)
+            }
+            HelperEvent::TouchUp => machine.helper_touch_up(),
+            HelperEvent::Key { code, down } => machine.helper_key(u32::from(code), down),
+            HelperEvent::Ping { .. } => machine.helper_ping(),
+        }));
         self.input = Some(input);
         self.toast("instance booting", ToastKind::Info);
         Ok(())
@@ -135,7 +138,7 @@ impl VmRuntime {
         }
         self.input = None;
         self.guest_stats = None;
-        self.helper_listener = None;
+        self.helper_connected = false;
     }
 
     /// Pause/resume.
@@ -255,7 +258,7 @@ impl VmRuntime {
     /// Relative mouse motion (host pixels).
     pub fn mouse_move(&mut self, dx: i32, dy: i32) {
         if let (Some(m), Some(input)) = (&self.machine, self.input.as_mut()) {
-            if input.has_helper() {
+            if input.has_fast_path() {
                 input.aim_delta(dx, dy);
             } else {
                 m.mouse_move(dx, dy);
@@ -270,33 +273,26 @@ impl VmRuntime {
         }
     }
 
-    /// Poll: accept helper connections, refresh guest stats, reap toasts.
+    /// Poll: watch the serial helper handshake, refresh guest stats, reap
+    /// toasts.
     pub fn poll(&mut self) {
-        let accepted: Vec<std::net::TcpStream> = {
-            let mut acc = Vec::new();
-            if let Some(l) = self.helper_listener.as_mut() {
-                while let Ok((stream, _)) = l.accept() {
-                    acc.push(stream);
-                }
+        // The serial helper's handshake: the enginehelper inside the
+        // guest says hello over COM2 when Android's boot completes and
+        // the first-boot script starts it. Until then events queue in
+        // the UART - nothing is lost, but the status flips here.
+        if let Some(m) = &self.machine {
+            let hc = m.helper_connected();
+            if hc && !self.helper_connected {
+                self.toast(
+                    "enginehelper connected (serial ttyS1) - low-latency input active",
+                    ToastKind::Ok,
+                );
             }
-            acc
-        };
-        for stream in accepted {
-            match HelperClient::from_stream(stream) {
-                Ok(helper) => {
-                    if let Some(input) = self.input.as_mut() {
-                        input.attach_helper(helper);
-                        self.toast(
-                            "enginehelper connected - low-latency input active",
-                            ToastKind::Ok,
-                        );
-                    }
-                }
-                Err(e) => self.toast(format!("helper handshake failed: {e}"), ToastKind::Warn),
-            }
+            self.helper_connected = hc;
         }
 
-        // guest stats every 2s over ADB
+        // guest stats every 2s over ADB (needs guest networking; None
+        // until eth0 exists - the android-x86 image ships no virtio_net)
         if self.machine.is_some() && self.last_stats_poll.elapsed() >= Duration::from_secs(2) {
             self.last_stats_poll = Instant::now();
             match AdbClient::connect(self.adb_port) {

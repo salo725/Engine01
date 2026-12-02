@@ -238,21 +238,19 @@ impl SettingsView {
                 ui.separator();
                 theme::caption(
                     ui,
-                    "enginehelper (uinput) is used automatically once the guest service connects; \
-                     otherwise the ADB input fallback handles taps and keys.",
+                    "The serial helper route (a second UART, ttyS1) delivers taps and keys \
+                     through the guest's enginehelper with zero guest networking; the TCP \
+                     helper serves networked guests, ADB is the fallback.",
                 );
                 if app.rt.is_running() {
-                    let connected = app
-                        .rt
-                        .input
-                        .as_ref()
-                        .map(|i| i.has_helper())
-                        .unwrap_or(false);
+                    // the machine's serial helper is the live route - the
+                    // enginehelper inside the guest handshakes over COM2
+                    let connected = app.rt.helper_connected;
                     ui.label(
                         egui::RichText::new(if connected {
-                            "enginehelper: connected (low-latency mode)"
+                            "enginehelper: connected (serial ttyS1, low-latency mode)"
                         } else {
-                            "enginehelper: not connected (ADB fallback active)"
+                            "enginehelper: waiting for the guest service (boots with Android)"
                         })
                         .color(if connected {
                             theme::OK
