@@ -83,6 +83,9 @@ pub struct Machine {
     status: Mutex<VmStatus>,
     shutdown: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    /// pthread ids for shutdown wake-ups (SIGUSR1); Windows wakes vCPUs
+    /// through `Hypervisor::kick` instead.
+    #[cfg(unix)]
     vcpu_tids: Arc<Mutex<Vec<usize>>>,
     /// Deferred host pointer input (see [`MouseIn`]). Host threads (the
     /// CLI driver, the UI) must NOT touch the i8042 and raise IRQ lines
@@ -114,7 +117,7 @@ fn build_hypervisor() -> Result<Box<dyn Hypervisor>> {
     }
     #[cfg(all(windows, feature = "whpx"))]
     {
-        Ok(crate::hypervisor::whpx::whpx_handle()?)
+        crate::hypervisor::whpx::whpx_handle()
     }
     #[cfg(not(any(all(unix, feature = "kvm"), all(windows, feature = "whpx"))))]
     {
@@ -358,6 +361,7 @@ impl Machine {
             status: Mutex::new(VmStatus::Created),
             shutdown: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(false)),
+            #[cfg(unix)]
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
             host_mouse: Arc::new(Mutex::new(Vec::new())),
             helper: match helper_transport {
