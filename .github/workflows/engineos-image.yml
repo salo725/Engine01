@@ -147,21 +147,18 @@ jobs:
           set -o pipefail
           # End-to-end: the engine boots the real debloated Android image.
           # Markers: the kernel banner, the userspace handoff, and the SRC
-          # device. Forensics for the pointer-motion question, one step
-          # past the two fixed bugs (swallowed release packet, inverted Y
-          # axis - both regression-tested). Measured so far: the kernel
-          # receives every packet perfectly (getevent: all 11 moves with
-          # exact values), the mapper is Mode: pointer with scale 1.0,
-          # the tap registers (a focus change to StatusBar in run
-          # 46792311603) - but a white 37x23 blob (the pointer sprite)
-          # sits at (1243,359) in EVERY frame of BOTH runs, never
-          # moving. Two candidates: framework-level motion death, or
-          # motion works with a stale sprite (which would mean the
-          # Gallery-icon click DID land and the app failed to open -
-          # crash). This battery: an L-shaped walk (right 240, down 240,
-          # back) while dumpsys input's InputDispatcher recent-events
-          # log is grepped for the actual x=/y= of dispatched motion
-          # events, plus logcat for crash evidence, plus the focus.
+          # device. Pointer-motion forensics II. Measured so far: the
+          # kernel receives every packet perfectly (getevent), the mapper
+          # is Mode: pointer, X range max=1279 (full display), taps
+          # dispatch (run 46792311603 pulled the shade), but ZERO hover
+          # events ever dispatched and the sprite blob never moves; the
+          # Gallery process was culled as EMPTY - it never opened. The
+          # missing measurement: the x=/y= coordinates the dispatched
+          # taps carry - the InputDispatcher's recent-events log prints
+          # them. This battery: three taps separated by known walks
+          # (+300,+300 then -300,+300), the full dispatcher state dumped
+          # to a file and tailed - the tap coordinates expose the true
+          # pointer position and whether it moves between taps.
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -171,12 +168,12 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; getevent -c 24 /dev/input/event2 > /data/local/tmp/ev.log 2>&1 & sleep 20; cat /data/local/tmp/ev.log; echo ==Y3==; dumpsys input 2>/dev/null | grep -E "x=[0-9-]|y=[0-9-]" | tail -24; echo ==Y4==; dumpsys input 2>/dev/null | grep -iE "hover" | tail -12; echo ==Y5==; logcat -d 2>/dev/null | grep -iE "gallery|crash|fatal|died" | tail -10; echo ==Y6==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; getevent -c 9 /dev/input/event2 > /data/local/tmp/ev.log 2>&1 & sleep 52; cat /data/local/tmp/ev.log; echo ==Y3==; dumpsys input > /data/local/tmp/in.txt 2>&1; grep -cE "." /data/local/tmp/in.txt; echo ==Y4==; grep -E "x=[0-9-]" /data/local/tmp/in.txt | tail -14; echo ==Y5==; tail -100 /data/local/tmp/in.txt; echo ==Y6==\n' \
             --type-delay 20 \
-            --expect-typed "==Y7==" \
-            --pointer "38:move:120:0;39:move:120:0;41:move:0:120;42:move:0:120;44:move:-120:0;45:move:-120:0;47:move:0:-120;48:move:0:-120" \
+            --expect-typed "==Y6==" \
+            --pointer "38:move:100:100;39:move:100:100;40:move:100:100;44:click;49:move:-100:100;50:move:-100:100;51:move:-100:100;55:click;60:click" \
             --screenshot screenshot/engineos-screen \
-            --linger 90 \
+            --linger 105 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence
