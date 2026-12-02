@@ -141,10 +141,26 @@ impl I8042 {
     }
 
     fn update_irq(&mut self) {
-        let kbd = self.kbd_queue.has_data();
-        let mse = self.mouse_queue.has_data();
-        self.irq.line(IRQ_KEYBOARD, kbd && self.config & 0x01 != 0);
-        self.irq.line(IRQ_MOUSE, mse && self.config & 0x02 != 0);
+        // The guest's IO-APIC routes both i8042 lines EDGE-triggered
+        // ("1: ... IO-APIC 1-edge i8042", "12: ... 12-edge"), like real
+        // hardware. A level that merely stays high starves every byte
+        // after the first: no rising edge, no interrupt, the byte sits
+        // in the queue forever (run 46768828658's trace: six GETID
+        // replies queued 12 bytes but only 9 IRQ 12s fired total; the
+        // ID byte after each ACK never arrived, so every ps2_command
+        // timed out, psmouse never sent its F5, and atkbd fell through
+        // to the AUX port). Real controllers pulse the line per byte
+        // in the output buffer, so drop the line before re-raising it
+        // whenever a byte is (still) pending - each queued byte then
+        // gets its own rising edge, and emptying the queue lowers it.
+        let kbd = self.kbd_queue.has_data() && self.config & 0x01 != 0;
+        let mse = self.mouse_queue.has_data() && self.config & 0x02 != 0;
+        for (gsi, level) in [(IRQ_KEYBOARD, kbd), (IRQ_MOUSE, mse)] {
+            if level {
+                self.irq.line(gsi, false);
+            }
+            self.irq.line(gsi, level);
+        }
     }
 
     fn reply(&mut self, bytes: &[u8]) {
@@ -290,6 +306,13 @@ impl PioDevice for I8042 {
                     self.reply_aux(&[v]); // loopback: echo to the AUX output
                 }
                 PendingCmd::ToMouse => {
+                    // Consume the wrapper: without this reset every later
+                    // data-port byte stays routed to the mouse, and the
+                    // keyboard's own commands (atkbd writes them to the
+                    // data port unwrapped) get swallowed as mouse
+                    // commands - atkbd's SETLEDS/GETID then starve.
+                    // The SETRATE branch re-arms MouseRate below.
+                    self.pending = PendingCmd::None;
                     // Mouse-device commands (0xD4 passthrough): every reply
                     // comes back through the AUX port so psmouse sees it
                     // (see reply_aux). The device emulates the real
@@ -388,9 +411,73 @@ pub struct I8042Handle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex as StdMutex};
 
     fn make() -> I8042 {
         I8042::new(IrqCtl::null())
+    }
+
+    /// An IrqCtl that records every (gsi, level) transition it sees, so
+    /// tests can assert the exact edges the guest's edge-triggered
+    /// IO-APIC would latch.
+    #[derive(Clone, Default)]
+    struct IrqRecorder(Arc<StdMutex<Vec<(u32, bool)>>>);
+
+    impl IrqRecorder {
+        fn ctl(&self) -> IrqCtl {
+            let log = self.0.clone();
+            IrqCtl::new(Arc::new(move |gsi, level| {
+                log.lock().unwrap().push((gsi, level));
+            }))
+        }
+
+        /// Rising edges seen on `gsi` (the transitions the APIC turns
+        /// into interrupts).
+        fn rising(&self, gsi: u32) -> usize {
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(g, level)| *g == gsi && *level)
+                .count()
+        }
+    }
+
+    #[test]
+    fn every_queued_byte_gets_its_own_irq_edge() {
+        // The guest's IO-APIC is edge-triggered: a second byte queued
+        // while the line is already high must re-pulse the line, or the
+        // byte starves (run 46768828658: GETID replies lost their ID
+        // bytes and every ps2_command timed out).
+        let rec = IrqRecorder::default();
+        let mut k = I8042::new(rec.ctl());
+        // enable both CTR interrupt bits like the guest's i8042 driver
+        k.pio_write(PS2_CMD_PORT, 1, 0x20); // read CTR -> reply queued
+        let ctr = k.pio_read(PS2_DATA_PORT, 1) as u8;
+        k.pio_write(PS2_CMD_PORT, 1, 0x60); // write CTR
+        k.pio_write(PS2_DATA_PORT, 1, (ctr | 0x03) as u32);
+
+        // a 2-byte reply: the reply push fires an edge for the ACK, and
+        // consuming the ACK re-pulses the line for the still-pending ID
+        // byte - 2 bytes, 2 edges, exactly what the edge-triggered
+        // IO-APIC needs to deliver both
+        assert_eq!(rec.rising(IRQ_MOUSE), 0);
+        k.pio_write(PS2_CMD_PORT, 1, 0xD4);
+        k.pio_write(PS2_DATA_PORT, 1, 0xF2); // GETID -> [FA, id]
+        assert_eq!(rec.rising(IRQ_MOUSE), 1); // edge for the ACK
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
+        assert_eq!(rec.rising(IRQ_MOUSE), 2); // re-pulse for the ID byte
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x00);
+        // queue drained - no further edges
+        assert!(!k.mouse_queue.has_data());
+        assert_eq!(rec.rising(IRQ_MOUSE), 2);
+
+        // same story for the keyboard: a 3-byte ID reply is 3 edges
+        k.pio_write(PS2_DATA_PORT, 1, 0xF2); // kbd GETID -> [FA, AB, 41]
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xFA);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0xAB);
+        assert_eq!(k.pio_read(PS2_DATA_PORT, 1), 0x41);
+        assert_eq!(rec.rising(IRQ_KEYBOARD), 3);
     }
 
     #[test]
