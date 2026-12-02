@@ -108,10 +108,12 @@ enum Cmd {
         pointer: Option<String>,
         /// Scheduled enginehelper events during the linger window:
         /// "T:tap:X:Y; T:down:X:Y; T:move:X:Y; T:up; T:key:CODE" where
-        /// T is seconds after the markers appear and X:Y are screen
-        /// pixels (e.g. "50:tap:372:630;60:key:4" taps the mapped
-        /// Gallery icon, then presses BACK). Fires through the guest
-        /// uinput devices over the mini-NAT (the product input path).
+        /// T is seconds after the markers appear, X:Y are screen
+        /// pixels, and CODE is a Linux EVDDEV key code (e.g.
+        /// "50:tap:372:630;60:key:158" taps the mapped Gallery icon,
+        /// then presses BACK - evdev KEY_BACK is 158, not Android's
+        /// keycode 4). Fires through the guest's uinput devices over
+        /// the serial helper route (the product input path).
         #[arg(long = "helper")]
         helper: Option<String>,
         /// Attach the virtio-net NIC with the mini-NAT (the enginehelper

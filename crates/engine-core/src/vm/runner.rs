@@ -585,7 +585,8 @@ impl Machine {
     }
 
     /// Key event through the helper's uinput keyboard (`code` is a
-    /// Linux evdev key code, e.g. 4 = KEY_BACK, 1 = KEY_ESC).
+    /// Linux EVDDEV key code - KEY_BACK is 158, KEY_ENTER is 28; not
+    /// Android keycodes, where BACK would be 4).
     pub fn helper_key(&self, code: u32, down: bool) {
         self.helper.send_key(code, down);
     }

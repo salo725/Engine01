@@ -245,7 +245,7 @@ jobs:
             --type-delay 20 \
             --expect-typed "==HELPER-TAP-OPENED-OK==" \
             --nic \
-            --helper "56:tap:372:630;68:key:4" \
+            --helper "56:tap:372:630;68:key:158" \
             --screenshot screenshot/engineos-screen \
             --linger 90 \
             --timeout 420 2>&1 | tee boot-output.txt

@@ -147,6 +147,22 @@ sudo install -m 0644 "$RC" "$ROOT/etc/init/engineos-provision.rc"
 if [ -n "$HELPER" ]; then
   echo "== Installing enginehelper (input route) =="
   sudo install -m 0755 "$HELPER" "$ROOT/bin/enginehelper"
+  # The uinput touchscreen's Input Device Configuration: without it,
+  # Android treats an EXTERNAL touch device as a pointer-capture
+  # surface (run 46929731657: dumpsys input shows the touchscreen with
+  # sources=0x00002002 = SOURCE_MOUSE - the framework synthesized a
+  # pointer sprite instead of dispatching touches, exactly like the
+  # PS/2 route's quirk). touch.deviceType = touchScreen makes the
+  # injected absolute taps real touches. The .idc name is the device
+  # name with spaces folded to underscores; the InputReader reads it
+  # when the helper's device appears.
+  sudo mkdir -p "$ROOT/usr/idc"
+  cat >"$TMPDIR/Engine01_Touchscreen.idc" <<'EOF'
+# Engine01 helper touchscreen: a direct touchscreen, not a pointer
+touch.deviceType = touchScreen
+EOF
+  sudo install -m 0644 "$TMPDIR/Engine01_Touchscreen.idc" \
+    "$ROOT/usr/idc/Engine01_Touchscreen.idc"
 fi
 if [ -n "$MODDIR" ] && [ -d "$MODDIR" ]; then
   echo "== Installing extra kernel modules (virtio_net/uinput from the initrd) =="
