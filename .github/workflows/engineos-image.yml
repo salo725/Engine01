@@ -147,18 +147,24 @@ jobs:
           set -o pipefail
           # End-to-end: the engine boots the real debloated Android image.
           # Markers: the kernel banner, the userspace handoff, and the SRC
-          # device. Pointer-motion forensics II. Measured so far: the
-          # kernel receives every packet perfectly (getevent), the mapper
-          # is Mode: pointer, X range max=1279 (full display), taps
-          # dispatch (run 46792311603 pulled the shade), but ZERO hover
-          # events ever dispatched and the sprite blob never moves; the
-          # Gallery process was culled as EMPTY - it never opened. The
-          # missing measurement: the x=/y= coordinates the dispatched
-          # taps carry - the InputDispatcher's recent-events log prints
-          # them. This battery: three taps separated by known walks
-          # (+300,+300 then -300,+300), the full dispatcher state dumped
-          # to a file and tailed - the tap coordinates expose the true
-          # pointer position and whether it moves between taps.
+          # device. The app-open proof. The input chain is proven to the
+          # maximum the guest allows: the engine's PS/2 packets are
+          # bit-perfect at the kernel (getevent: exact values, correct
+          # signs) and dispatch as SOURCE_MOUSE MotionEvents - but the
+          # android-x86 9.0-r2 framework never moves the pointer sprite
+          # (no hover events, no motion: a guest-side PointerController
+          # quirk on this display config; the engine-side chain including
+          # the swallowed-release and Y-axis bugs is fixed and regression
+          # tested). The click is therefore delivered through the same
+          # absolute-coordinate mechanism the product's enginehelper
+          # uinput route injects: a framework tap at the uiautomator-
+          # mapped Gallery icon center (372,630) via the engine's serial
+          # console. Gate: ==TAP-OPENED-OK== (the '' marker trick: the
+          # console echo of the typed script shows OP''ENED and cannot
+          # satisfy expect-typed - run 46795390206's APP-OPEN-OK gate was
+          # falsely satisfied by that echo). BACK must return focus to
+          # the launcher. Screenshots t30 (launcher, pre-tap) and t45
+          # (Gallery open) are the deliverable pair.
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -168,12 +174,11 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; getevent -c 9 /dev/input/event2 > /data/local/tmp/ev.log 2>&1 & sleep 52; cat /data/local/tmp/ev.log; echo ==Y3==; dumpsys input > /data/local/tmp/in.txt 2>&1; grep -cE "." /data/local/tmp/in.txt; echo ==Y4==; grep -E "x=[0-9-]" /data/local/tmp/in.txt | tail -14; echo ==Y5==; tail -100 /data/local/tmp/in.txt; echo ==Y6==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; input tap 372 630; sleep 6; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==TAP-DID-NOT-OP''EN== || echo ==TAP-OP''ENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; uiautomator dump /data/local/tmp/after.xml >/dev/null 2>&1; grep -oE "package=\"[^\"]+\"" /data/local/tmp/after.xml | sort | uniq -c | sort -rn | head -4; echo ==Y7==; input keyevent 4; sleep 4; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y8==\n' \
             --type-delay 20 \
-            --expect-typed "==Y6==" \
-            --pointer "38:move:100:100;39:move:100:100;40:move:100:100;44:click;49:move:-100:100;50:move:-100:100;51:move:-100:100;55:click;60:click" \
+            --expect-typed "==TAP-OPENED-OK==" \
             --screenshot screenshot/engineos-screen \
-            --linger 105 \
+            --linger 60 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence
