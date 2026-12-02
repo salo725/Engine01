@@ -138,15 +138,24 @@ impl I8042 {
         }
         let (dx, dy) = (self.mouse_dx, self.mouse_dy);
         let btn = self.mouse_buttons & 0x07;
+        // The host-facing API is screen-convention (+y = down, like every
+        // GUI). The PS/2 protocol is the opposite: positive packet-Y is
+        // UP, and the psmouse driver reports REL_Y = -packet[2] to give
+        // the kernel screen-convention motion. Feeding dy through
+        // unconverted inverted the guest axis - measured in the green
+        // run 46777267557: a host move (180,120) arrived as
+        // REL_X=+127, REL_Y=-120 (0xffffff88). Convert here so the
+        // packet carries -dy and the 0x20 sign bit marks packet-Y
+        // negative = host down.
         let mut pkt = [0u8; 4];
         pkt[0] = 0x08
             | if dx < 0 { 0x10 } else { 0 }
-            | if dy < 0 { 0x20 } else { 0 }
+            | if dy > 0 { 0x20 } else { 0 }
             | if btn & 1 != 0 { 0x01 } else { 0 }
             | if btn & 2 != 0 { 0x02 } else { 0 }
             | if btn & 4 != 0 { 0x04 } else { 0 };
         pkt[1] = dx as i8 as u8;
-        pkt[2] = dy as i8 as u8;
+        pkt[2] = (-dy) as i8 as u8;
         pkt[3] = match self.mouse_buttons & 0x18 {
             0x08 => 1,
             0x10 => 0xFF,
@@ -472,6 +481,32 @@ mod tests {
         assert_eq!(pop(&mut k), vec![0x08, 0, 0, 0]);
     }
 
+    #[test]
+    fn mouse_packet_y_axis_matches_screen_convention() {
+        // psmouse reports REL_Y = -packet[2] (PS/2 positive Y is UP),
+        // and the host-facing API is screen convention (+y = down) -
+        // so the packet must carry -dy. Before this fix the green run
+        // 46777267557 measured a host move (180,120) arriving as
+        // REL_Y = -120: the guest Y axis was inverted.
+        let mut k = make();
+        fn pop(k: &mut I8042) -> Vec<u8> {
+            let mut v = Vec::new();
+            while k.mouse_queue.has_data() {
+                v.push(k.mouse_queue.pop().unwrap_or(0));
+            }
+            v
+        }
+        // down-right: packet-Y is negative (sign bit 0x20), -dy byte
+        k.mouse_event(10, 20, 0);
+        assert_eq!(pop(&mut k), vec![0x08 | 0x20, 10, 0xEC, 0]);
+        // up: packet-Y positive, no sign bit
+        k.mouse_event(0, -20, 0);
+        assert_eq!(pop(&mut k), vec![0x08, 0, 0x14, 0]);
+        // left: X keeps its own sign bit (0x10), Y zero
+        k.mouse_event(-10, 0, 0);
+        assert_eq!(pop(&mut k), vec![0x08 | 0x10, 0xF6, 0, 0]);
+    }
+
     impl IrqRecorder {
         fn ctl(&self) -> IrqCtl {
             let log = self.0.clone();
@@ -549,12 +584,15 @@ mod tests {
     #[test]
     fn mouse_packet() {
         let mut k = make();
+        // button 0x01 rides byte0; the packet carries -dy (screen
+        // convention -> PS/2 convention; see flush_mouse)
         k.mouse_event(3, -2, 0x01);
         let a = k.mouse_queue.pop().unwrap();
         assert_eq!(a & 0x01, 0x01); // left button
+        assert_eq!(a & 0x20, 0); // -dy = up = packet-Y positive = no sign bit
         assert_eq!(k.mouse_queue.pop().unwrap(), 3);
         let c = k.mouse_queue.pop().unwrap();
-        assert_eq!(c, (-2i8) as u8);
+        assert_eq!(c, 2i8 as u8); // -dy = +2
         let _ = k.mouse_queue.pop(); // wheel byte
     }
 
