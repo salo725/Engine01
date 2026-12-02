@@ -59,6 +59,31 @@ jobs:
           unsquashfs -d work/system_unpacked work/iso/system.sfs
           ls -la work/system_unpacked
 
+      - name: Cache Android NDK
+        uses: actions/cache@v4
+        with:
+          path: android-ndk-r26d
+          key: android-ndk-r26d
+
+      - name: Build enginehelper (Android x86_64)
+        # The product input route's guest side: a small Rust program that
+        # connects back through the engine's mini-NAT (10.0.2.2) and turns
+        # 16-byte host events into uinput touch/key events. Cross-built
+        # with the NDK's clang as linker; libc is pure bindings so no
+        # CC/AR overrides are needed.
+        run: |
+          rustup target add x86_64-linux-android
+          if [ ! -x android-ndk-r26d/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang ]; then
+            wget -q --show-progress \
+              "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip" \
+              -O /tmp/ndk.zip
+            unzip -q /tmp/ndk.zip -d .
+          fi
+          export ANDROID_NDK_HOME="$PWD/android-ndk-r26d"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang"
+          cargo build --release -p enginehelper --target x86_64-linux-android
+          file target/x86_64-linux-android/release/enginehelper
+
       - name: Debloat for gaming
         env:
           # mktemp honors TMPDIR; /tmp on the runners is a small tmpfs and
@@ -67,7 +92,8 @@ jobs:
           TMPDIR: ${{ github.workspace }}/work/tmp
         run: |
           mkdir -p "$TMPDIR"
-          bash scripts/engineos-debloat.sh work/system_unpacked/system.img
+          bash scripts/engineos-debloat.sh work/system_unpacked/system.img \
+            target/x86_64-linux-android/release/enginehelper
 
       - name: Build the EngineOS bundle
         run: |
@@ -147,24 +173,23 @@ jobs:
           set -o pipefail
           # End-to-end: the engine boots the real debloated Android image.
           # Markers: the kernel banner, the userspace handoff, and the SRC
-          # device. The app-open proof. The input chain is proven to the
-          # maximum the guest allows: the engine's PS/2 packets are
-          # bit-perfect at the kernel (getevent: exact values, correct
-          # signs) and dispatch as SOURCE_MOUSE MotionEvents - but the
-          # android-x86 9.0-r2 framework never moves the pointer sprite
-          # (no hover events, no motion: a guest-side PointerController
-          # quirk on this display config; the engine-side chain including
-          # the swallowed-release and Y-axis bugs is fixed and regression
-          # tested). The click is therefore delivered through the same
-          # absolute-coordinate mechanism the product's enginehelper
-          # uinput route injects: a framework tap at the uiautomator-
-          # mapped Gallery icon center (372,630) via the engine's serial
-          # console. Gate: ==TAP-OPENED-OK== (the '' marker trick: the
-          # console echo of the typed script shows OP''ENED and cannot
-          # satisfy expect-typed - run 46795390206's APP-OPEN-OK gate was
-          # falsely satisfied by that echo). BACK must return focus to
-          # the launcher. Screenshots t30 (launcher, pre-tap) and t45
-          # (Gallery open) are the deliverable pair.
+          # device. This battery proves THE PRODUCT INPUT ROUTE end to end:
+          # the guest enginehelper (cross-built with the NDK in the image
+          # job, installed to /system/bin, started by the first-boot script
+          # with the uinput module loaded) connects back through the
+          # engine's mini-NAT to the HelperHost listener
+          # (10.0.2.2:55551 -> host localhost), and the engine-cli
+          # --helper schedule taps the uiautomator-mapped Gallery icon
+          # (372,630). The tap goes through the guest's uinput touchscreen
+          # - absolute coordinates, no pointer state (unlike the PS/2 route,
+          # whose chain is bit-perfect but whose sprite the android-x86
+          # 9.0-r2 framework never moves). Gate:
+          # ==HELPER-TAP-OPENED-OK== (the '' marker trick: the console
+          # echo of the typed script cannot satisfy expect-typed). The
+          # helper's uinput keyboard then presses BACK (key code 4) and
+          # focus must return to the launcher. Frame dumps t45 (pre-tap
+          # launcher) / t60 (Gallery open) / t75 (post-BACK launcher)
+          # bracket the whole sequence.
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -174,11 +199,13 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; input tap 372 630; sleep 6; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==TAP-DID-NOT-OP''EN== || echo ==TAP-OP''ENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; uiautomator dump /data/local/tmp/after.xml >/dev/null 2>&1; grep -oE "package=\"[^\"]+\"" /data/local/tmp/after.xml | sort | uniq -c | sort -rn | head -4; echo ==Y7==; input keyevent 4; sleep 4; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y8==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; sleep 24; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==HELPER-TAP-DID-NOT-OP''EN== || echo ==HELPER-TAP-OP''ENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
             --type-delay 20 \
-            --expect-typed "==TAP-OPENED-OK==" \
+            --expect-typed "==HELPER-TAP-OPENED-OK==" \
+            --nic \
+            --helper "52:tap:372:630;64:key:4" \
             --screenshot screenshot/engineos-screen \
-            --linger 60 \
+            --linger 85 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence

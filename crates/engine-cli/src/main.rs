@@ -56,6 +56,9 @@ enum Cmd {
         /// Show the guest serial console on stdout.
         #[arg(long)]
         serial_stdout: bool,
+        /// Attach the virtio-net NIC with the mini-NAT.
+        #[arg(long)]
+        nic: bool,
         /// Stop after N seconds (0 = forever).
         #[arg(long, default_value_t = 0)]
         timeout: u64,
@@ -103,6 +106,18 @@ enum Cmd {
         /// Fires through the engine's IntelliMouse on IRQ 12.
         #[arg(long = "pointer")]
         pointer: Option<String>,
+        /// Scheduled enginehelper events during the linger window:
+        /// "T:tap:X:Y; T:down:X:Y; T:move:X:Y; T:up; T:key:CODE" where
+        /// T is seconds after the markers appear and X:Y are screen
+        /// pixels (e.g. "50:tap:372:630;60:key:4" taps the mapped
+        /// Gallery icon, then presses BACK). Fires through the guest
+        /// uinput devices over the mini-NAT (the product input path).
+        #[arg(long = "helper")]
+        helper: Option<String>,
+        /// Attach the virtio-net NIC with the mini-NAT (the enginehelper
+        /// input route and ADB port forwards need guest networking).
+        #[arg(long)]
+        nic: bool,
         /// Keep the VM running this many seconds after all markers appear,
         /// then print the console tail before passing (collects evidence of
         /// how far the guest boots past the required milestones).
@@ -125,6 +140,7 @@ fn build_cfg(
     mem: u64,
     vcpus: u32,
     cmdline: String,
+    nic: bool,
 ) -> Result<VmConfig, String> {
     if disks.is_empty() {
         return Err("at least one --disk is required".into());
@@ -136,7 +152,7 @@ fn build_cfg(
         initrd_path: initrd,
         cmdline: String::new(),
         disks: Vec::new(),
-        nic_enabled: false,
+        nic_enabled: nic,
         mac: engine_core::consts::DEFAULT_GUEST_MAC,
         port_forwards: Vec::new(),
         screen: Default::default(),
@@ -170,9 +186,10 @@ fn main() {
             vcpus,
             cmdline,
             serial_stdout,
+            nic,
             timeout,
         } => {
-            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline).and_then(|cfg| {
+            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline, nic).and_then(|cfg| {
                 run_machine(
                     cfg,
                     BootTestOpts {
@@ -183,6 +200,7 @@ fn main() {
                         expects_typed: &[],
                         screenshot: None,
                         pointer: &[],
+                        helper: &[],
                         linger: 0,
                         timeout,
                     },
@@ -208,6 +226,8 @@ fn main() {
             expects_typed,
             screenshot,
             pointer,
+            helper,
+            nic,
             linger,
             timeout,
         } => {
@@ -218,7 +238,20 @@ fn main() {
                     std::process::exit(1);
                 }
             };
-            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline).and_then(|cfg| {
+            let helper_events = match parse_helper_spec(helper.as_deref()) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("engine-cli: --helper: {e}");
+                    std::process::exit(1);
+                }
+            };
+            if !helper_events.is_empty() {
+                println!(
+                    "engine-cli: helper schedule: {} events",
+                    helper_events.len()
+                );
+            }
+            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline, nic).and_then(|cfg| {
                 run_machine(
                     cfg,
                     BootTestOpts {
@@ -229,6 +262,7 @@ fn main() {
                         expects_typed: &expects_typed,
                         screenshot: screenshot.as_deref(),
                         pointer: &pointer_events,
+                        helper: &helper_events,
                         linger,
                         timeout,
                     },
@@ -280,6 +314,8 @@ struct BootTestOpts<'a> {
     screenshot: Option<&'a str>,
     /// Scheduled PS/2 pointer events (seconds-into-linger, action).
     pointer: &'a [(u64, PointerEvent)],
+    /// Scheduled enginehelper events (seconds-into-linger, action).
+    helper: &'a [(u64, HelperEvent)],
     linger: u64,
     timeout: u64,
 }
@@ -330,6 +366,92 @@ fn parse_pointer_spec(spec: Option<&str>) -> Result<Vec<(u64, PointerEvent)>, St
                     .and_then(|s| s.parse().ok())
                     .ok_or_else(|| format!("bad dir in '{item}'"))?;
                 PointerEvent::Wheel(dir)
+            }
+            other => return Err(format!("unknown action '{other}' in '{item}'")),
+        };
+        events.push((t, ev));
+    }
+    if events.is_empty() {
+        return Err("no events in schedule".into());
+    }
+    events.sort_by_key(|(t, _)| *t);
+    Ok(events)
+}
+
+/// One scheduled enginehelper action (screen pixels; the Machine API
+/// converts to the uinput ABS space).
+#[derive(Clone, Copy, Debug)]
+enum HelperEvent {
+    /// Tap (touch down + up).
+    Tap(u32, u32),
+    /// Touch down (start of a drag).
+    Down(u32, u32),
+    /// Touch move (drag).
+    Move(u32, u32),
+    /// Touch up.
+    Up,
+    /// Key press + release (Linux evdev code).
+    Key(u32),
+}
+
+/// Parse the --helper schedule: "T:tap:X:Y; T:down:X:Y; T:move:X:Y;
+/// T:up; T:key:CODE".
+fn parse_helper_spec(spec: Option<&str>) -> Result<Vec<(u64, HelperEvent)>, String> {
+    let Some(spec) = spec else {
+        return Ok(Vec::new());
+    };
+    let mut events = Vec::new();
+    for item in spec.split(';') {
+        let item = item.trim();
+        if item.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = item.split(':').map(str::trim).collect();
+        let t: u64 = parts
+            .first()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("bad time in '{item}'"))?;
+        let ev = match parts.get(1).copied().unwrap_or("") {
+            "tap" => {
+                let x: u32 = parts
+                    .get(2)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad x in '{item}'"))?;
+                let y: u32 = parts
+                    .get(3)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad y in '{item}'"))?;
+                HelperEvent::Tap(x, y)
+            }
+            "down" => {
+                let x: u32 = parts
+                    .get(2)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad x in '{item}'"))?;
+                let y: u32 = parts
+                    .get(3)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad y in '{item}'"))?;
+                HelperEvent::Down(x, y)
+            }
+            "move" => {
+                let x: u32 = parts
+                    .get(2)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad x in '{item}'"))?;
+                let y: u32 = parts
+                    .get(3)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad y in '{item}'"))?;
+                HelperEvent::Move(x, y)
+            }
+            "up" => HelperEvent::Up,
+            "key" => {
+                let code: u32 = parts
+                    .get(2)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("bad key code in '{item}'"))?;
+                HelperEvent::Key(code)
             }
             other => return Err(format!("unknown action '{other}' in '{item}'")),
         };
@@ -472,7 +594,21 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                         let mut next_shot = Instant::now();
                         let mut next_beat = Instant::now() + Duration::from_secs(5);
                         let mut next_pointer = 0usize;
+                        let mut next_helper = 0usize;
+                        let mut helper_was_connected = false;
                         while Instant::now() < linger_end {
+                            // the guest helper connecting is an event worth
+                            // a log line (the schedule's zero-hour depends
+                            // on it: taps before the connect are queued,
+                            // not delivered)
+                            let hc = machine.helper_connected();
+                            if hc && !helper_was_connected {
+                                println!(
+                                    "engine-cli: enginehelper connected (port {})",
+                                    machine.helper_port().unwrap_or(0)
+                                );
+                            }
+                            helper_was_connected = hc;
                             // heartbeat: the live CI log stays small without
                             // the exit spam, so a hang is visible to the
                             // second (last heartbeat + which phase follows)
@@ -513,6 +649,35 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                                     PointerEvent::Wheel(dir) => {
                                         println!("engine-cli: pointer wheel {dir}");
                                         machine.mouse_wheel(dir);
+                                    }
+                                }
+                            }
+                            while next_helper < opts.helper.len()
+                                && linger_start.elapsed()
+                                    >= Duration::from_secs(opts.helper[next_helper].0)
+                            {
+                                let ev = opts.helper[next_helper].1;
+                                next_helper += 1;
+                                match ev {
+                                    HelperEvent::Tap(x, y) => {
+                                        println!("engine-cli: helper tap ({x},{y})");
+                                        machine.helper_tap(x, y);
+                                    }
+                                    HelperEvent::Down(x, y) => {
+                                        println!("engine-cli: helper touch down ({x},{y})");
+                                        machine.helper_touch_down(x, y);
+                                    }
+                                    HelperEvent::Move(x, y) => {
+                                        println!("engine-cli: helper touch move ({x},{y})");
+                                        machine.helper_touch_move(x, y);
+                                    }
+                                    HelperEvent::Up => {
+                                        println!("engine-cli: helper touch up");
+                                        machine.helper_touch_up();
+                                    }
+                                    HelperEvent::Key(code) => {
+                                        println!("engine-cli: helper key {code}");
+                                        machine.helper_key_tap(code);
                                     }
                                 }
                             }

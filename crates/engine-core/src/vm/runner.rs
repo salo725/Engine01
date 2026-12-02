@@ -96,6 +96,9 @@ pub struct Machine {
     /// device context PIO exits already use - the path every working
     /// boot run has proven safe since the first milestone.
     host_mouse: Arc<Mutex<Vec<MouseIn>>>,
+    /// The enginehelper TCP route (absolute touch/key events into the
+    /// guest's uinput devices, via the mini-NAT); see [`vm::helper`].
+    helper: Option<Arc<crate::vm::helper::HelperHost>>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
     started_at: Mutex<Option<Instant>>,
 }
@@ -319,6 +322,21 @@ impl Machine {
             paused: Arc::new(AtomicBool::new(false)),
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
             host_mouse: Arc::new(Mutex::new(Vec::new())),
+            helper: {
+                // The enginehelper listener is independent of the vCPU
+                // threads (pure TCP through the mini-NAT), so every
+                // machine gets one; ports scan upward from the default
+                // so multi-instance machines do not collide.
+                match crate::vm::helper::HelperHost::spawn(crate::vm::helper::HELPER_PORT) {
+                    Ok(h) => Some(h),
+                    // A machine must still run without the input route
+                    // (host firewalls, no sockets in a test harness).
+                    Err(e) => {
+                        eprintln!("engine-core: enginehelper host unavailable: {e}");
+                        None
+                    }
+                }
+            },
             threads: Mutex::new(Vec::new()),
             started_at: Mutex::new(None),
         })
@@ -481,6 +499,85 @@ impl Machine {
             q.push(ev);
         }
         self.kick_one_vcpu();
+    }
+
+    // ------------------------------------------------------------------
+    // enginehelper route (absolute input; see `vm::helper`)
+    // ------------------------------------------------------------------
+
+    /// The helper listener port (the guest helper connects to
+    /// 10.0.2.2:<port>), or None when the route is unavailable.
+    pub fn helper_port(&self) -> Option<u16> {
+        self.helper.as_ref().map(|h| h.port())
+    }
+
+    /// True once the guest helper has connected and handshaken.
+    pub fn helper_connected(&self) -> bool {
+        self.helper.as_ref().is_some_and(|h| h.connected())
+    }
+
+    /// Tap the guest touchscreen at screen PIXELS (x,y), converted to
+    /// the uinput ABS space the helper's virtual device reports. The
+    /// tap goes straight to the window under the coordinates - no
+    /// pointer state involved (unlike the PS/2 route).
+    pub fn helper_tap(&self, x: u32, y: u32) {
+        let Some(h) = self.helper.as_ref() else {
+            return;
+        };
+        let (w, hh, _) = self.screen_mode();
+        if w == 0 || hh == 0 {
+            return;
+        }
+        let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
+        h.send_touch_down(ax, ay);
+        h.send_touch_up();
+    }
+
+    /// Touch-down (start of a drag) at screen pixels.
+    pub fn helper_touch_down(&self, x: u32, y: u32) {
+        let Some(h) = self.helper.as_ref() else {
+            return;
+        };
+        let (w, hh, _) = self.screen_mode();
+        if w == 0 || hh == 0 {
+            return;
+        }
+        let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
+        h.send_touch_down(ax, ay);
+    }
+
+    /// Touch-move (drag) at screen pixels.
+    pub fn helper_touch_move(&self, x: u32, y: u32) {
+        let Some(h) = self.helper.as_ref() else {
+            return;
+        };
+        let (w, hh, _) = self.screen_mode();
+        if w == 0 || hh == 0 {
+            return;
+        }
+        let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
+        h.send_touch_move(ax, ay);
+    }
+
+    /// Touch-up (end of a drag / tap).
+    pub fn helper_touch_up(&self) {
+        if let Some(h) = self.helper.as_ref() {
+            h.send_touch_up();
+        }
+    }
+
+    /// Key event through the helper's uinput keyboard (`code` is a
+    /// Linux evdev key code, e.g. 4 = KEY_BACK, 1 = KEY_ESC).
+    pub fn helper_key(&self, code: u32, down: bool) {
+        if let Some(h) = self.helper.as_ref() {
+            h.send_key(code, down);
+        }
+    }
+
+    /// Key press + release in one call.
+    pub fn helper_key_tap(&self, code: u32) {
+        self.helper_key(code, true);
+        self.helper_key(code, false);
     }
 
     /// Wake one vCPU so it drains the host input queue; a halted vCPU

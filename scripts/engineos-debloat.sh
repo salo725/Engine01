@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # EngineOS debloat: strip non-gaming apps/services from an Android-x86
 # ext4 system.img and apply gaming-oriented defaults.
-# Usage: engineos-debloat.sh <system.img>
+# Usage: engineos-debloat.sh <system.img> [enginehelper]
+#   enginehelper: optional x86_64-android enginehelper binary, installed
+#   to /system/bin and started at boot (the product's host->guest input
+#   route: absolute touch/key events via uinput, connecting back through
+#   the engine's mini-NAT).
 set -euo pipefail
 
 IMG="$1"
+HELPER="${2:-}"
 ROOT="$(mktemp -d)/sys"
 MNT="$(mktemp -d)"
 trap 'sudo umount -l "$MNT" 2>/dev/null || true' EXIT
@@ -80,7 +85,10 @@ svc power stayon true
 # atkbd may be modular too - load both, and the serio layer binds them to
 # the engine's i8042 ports (run 46722769024: KBD port registered but no
 # input devices; psmouse loaded via this loop, 0 users).
-for KO in psmouse atkbd; do
+# uinput: the enginehelper input route creates its virtual touchscreen
+# and keyboard through /dev/uinput; the module load must precede the
+# helper start below.
+for KO in psmouse atkbd uinput; do
   for MOD in /system/lib/modules/$KO.ko \
              /lib/modules/*/kernel/drivers/input/mouse/$KO.ko \
              /lib/modules/*/kernel/drivers/input/keyboard/$KO.ko \
@@ -100,6 +108,17 @@ for D in /sys/bus/serio/devices/serio*; do
       echo "$(basename "$D")" > /sys/bus/serio/drivers/psmouse/bind 2>/dev/null ;;
   esac
 done
+# The enginehelper input route (the product's host->guest input path):
+# connect back through the engine's mini-NAT to 10.0.2.2 (QEMU user-mode
+# semantics; the NAT maps it to the host's localhost listener) and inject
+# absolute-coordinate touch + key events into uinput devices. Detached so
+# it survives this script; its output lands on the serial console as
+# connect/creation evidence. If it dies (host not up yet), a later boot
+# or a relaunch reconnects - events sent before the connect are queued
+# host-side, not lost.
+if [ -x /system/bin/enginehelper ]; then
+  (setsid /system/bin/enginehelper 10.0.2.2 55551 >/dev/ttyS0 2>&1 &)
+fi
 log -t EngineOS "first-boot provisioning done"
 EOF
 cat >"$RC" <<'EOF'
@@ -111,6 +130,10 @@ on property:sys.boot_completed=1
 EOF
 sudo install -m 0755 "$FIRSTBOOT" "$ROOT/etc/engineos-firstboot.sh"
 sudo install -m 0644 "$RC" "$ROOT/etc/init/engineos-provision.rc"
+if [ -n "$HELPER" ]; then
+  echo "== Installing enginehelper (input route) =="
+  sudo install -m 0755 "$HELPER" "$ROOT/bin/enginehelper"
+fi
 rm -f "$FIRSTBOOT" "$RC"
 
 echo "== Rebuilding system.img =="
