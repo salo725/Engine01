@@ -655,6 +655,15 @@ mod tests {
         assert_eq!(ev(2), (3, 0, 0)); // up
         assert_eq!(ev(3), (4, 4, 1)); // key down
         assert_eq!(ev(4).0, 5); // ping
+                                // the writer thread counts a send only after the socket write
+                                // completes - it can lag the bytes' arrival, so poll briefly
+                                // instead of racing it (a loaded CI runner once failed this)
+        for _ in 0..200 {
+            if host.sent.load(Ordering::Relaxed) == 5 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert_eq!(host.sent.load(Ordering::Relaxed), 5);
     }
 

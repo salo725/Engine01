@@ -53,20 +53,14 @@ const WHV_RUN_VP_EXIT_REASON_X64_INTERRUPT_WINDOW: u32 = 7;
 const WHV_RUN_VP_EXIT_REASON_X64_HALT: u32 = 8;
 const WHV_RUN_VP_EXIT_REASON_X64_APIC_EOI: u32 = 9;
 const WHV_RUN_VP_EXIT_REASON_X64_MSR_ACCESS: u32 = 0x1000;
-const WHV_RUN_VP_EXIT_REASON_X64_CPUID: u32 = 0x1001;
-const WHV_RUN_VP_EXIT_REASON_EXCEPTION: u32 = 0x1002;
 const WHV_RUN_VP_EXIT_REASON_CANCELED: u32 = 0x2001;
 
 // ---- register names (abi/x64.rs) --------------------------------------
+// (only the names the backend sets or fetches are spelled out; the general
+// purpose map Rax..Rdi, R8..R15 = 0x0000..0x000F is covered by `gp_reg`)
 const WHV_X64_REGISTER_RAX: u32 = 0x0000;
-const WHV_X64_REGISTER_RCX: u32 = 0x0001;
 const WHV_X64_REGISTER_RDX: u32 = 0x0002;
-const WHV_X64_REGISTER_RBX: u32 = 0x0003;
-const WHV_X64_REGISTER_RSP: u32 = 0x0004;
-const WHV_X64_REGISTER_RBP: u32 = 0x0005;
 const WHV_X64_REGISTER_RSI: u32 = 0x0006;
-const WHV_X64_REGISTER_RDI: u32 = 0x0007;
-// R8..R15 = 0x0008..0x000F
 const WHV_X64_REGISTER_RIP: u32 = 0x0010;
 const WHV_X64_REGISTER_RFLAGS: u32 = 0x0011;
 const WHV_X64_REGISTER_ES: u32 = 0x0012;
@@ -718,7 +712,7 @@ fn decode_mov(bytes: &[u8]) -> Option<Decoded> {
             };
             let mut v: u64 = 0;
             for k in 0..imm_size {
-                v = v | ((*bytes.get(i + k)? as u64) << (8 * k));
+                v |= (*bytes.get(i + k)? as u64) << (8 * k);
             }
             // sign-extend to 64 bits, then mask to the operand size (a
             // 64-bit store of a negative imm32 keeps all its ones; an
@@ -873,10 +867,10 @@ impl Vcpu for WhpxVcpu {
 }
 
 /// Build the shared `Hypervisor` handle for the machine layer.
-pub fn whpx_handle(vcpu_count: u32) -> Result<Box<dyn Hypervisor>> {
-    let mut h = Whpx::new()?;
-    h.configure(vcpu_count)?;
-    Ok(Box::new(h))
+pub fn whpx_handle() -> Result<Box<dyn Hypervisor>> {
+    // `configure` (properties + WHvSetupPartition) runs through the trait
+    // method once the machine knows the vCPU count.
+    Ok(Box::new(Whpx::new()?))
 }
 
 #[cfg(test)]
