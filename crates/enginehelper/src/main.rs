@@ -190,9 +190,20 @@ impl UinputDev {
             code: u16,
             value: i32,
         }
-        let ev = InputEvent {
+        // Real timestamps, like actual hardware: Android's InputReader
+        // derives gesture timing (tap vs long-press, fling velocity)
+        // from event times, and a stream of zero timestamps is at best
+        // a degenerate gesture and at worst poisoned dispatch timeouts.
+        let mut ts = libc::timeval {
             tv_sec: 0,
             tv_usec: 0,
+        };
+        unsafe {
+            libc::gettimeofday(&mut ts, std::ptr::null_mut());
+        }
+        let ev = InputEvent {
+            tv_sec: ts.tv_sec,
+            tv_usec: ts.tv_usec,
             typ,
             code,
             value,
