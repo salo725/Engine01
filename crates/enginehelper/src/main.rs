@@ -56,9 +56,14 @@ const ABS_X: u16 = 0x00;
 const ABS_Y: u16 = 0x01;
 const BTN_TOOL_FINGER: u16 = 0x145;
 
-// uinput ioctls (Linux uapi, _IOC_NONE/_IOC_READ). The request type
-// differs by libc: glibc's ioctl takes c_ulong, bionic's (Android)
-// takes c_int - alias it per target so the same source cross-builds.
+// uinput ioctls (Linux uapi). Request numbers follow asm-generic/ioctl.h:
+// _IOC_WRITE = 1 (the _IOW direction - the UI_SET_* family), _IOC_READ =
+// 2 (_IOR), _IOC_NONE = 0 (_IO). The SET family with direction 2 (run
+// 46921623419: 'uinput ioctl failed (errno 22)') is an unrecognized
+// request number - EINVAL before any device setup happens. The request
+// type also differs by libc: glibc's ioctl takes c_ulong, bionic's
+// (Android) takes c_int - alias it per target so the same source
+// cross-builds (the bit patterns are identical either way).
 #[cfg(target_os = "android")]
 type IoctlReq = libc::c_int;
 #[cfg(not(target_os = "android"))]
@@ -67,11 +72,11 @@ type IoctlReq = libc::c_ulong;
 const fn ioc(dir: u64, typ: u8, nr: u8, size: u8) -> IoctlReq {
     ((dir << 30) | ((size as u64) << 16) | ((typ as u64) << 8) | (nr as u64)) as IoctlReq
 }
-const UI_SET_EVBIT: IoctlReq = ioc(2, b'U', 100, 4);
-const UI_SET_KEYBIT: IoctlReq = ioc(2, b'U', 101, 4);
-const UI_SET_ABSBIT: IoctlReq = ioc(2, b'U', 103, 4);
-const UI_DEV_CREATE: IoctlReq = ioc(0, b'U', 1, 0);
-const UI_GET_SYSNAME: IoctlReq = ioc(2, b'U', 44, 3);
+const UI_SET_EVBIT: IoctlReq = ioc(1, b'U', 100, 4); // _IOW('U', 100, int)
+const UI_SET_KEYBIT: IoctlReq = ioc(1, b'U', 101, 4); // _IOW('U', 101, int)
+const UI_SET_ABSBIT: IoctlReq = ioc(1, b'U', 103, 4); // _IOW('U', 103, int)
+const UI_DEV_CREATE: IoctlReq = ioc(0, b'U', 1, 0); // _IO('U', 1)
+const UI_GET_SYSNAME: IoctlReq = ioc(2, b'U', 44, 3); // _IOR('U', 44, char[3])
 
 /// `struct uinput_user_dev` (Linux uapi).
 #[repr(C)]
