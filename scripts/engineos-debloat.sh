@@ -121,14 +121,17 @@ done
 ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null
 route add default gw 10.0.2.2 2>/dev/null || ip route add default via 10.0.2.2 2>/dev/null
 # The enginehelper input route (the product's host->guest input path):
-# connect back through the engine's mini-NAT to 10.0.2.2 (QEMU user-mode
-# semantics; the NAT maps it to the host's localhost listener) and inject
-# absolute-coordinate touch + key events into uinput devices. Detached so
-# it survives this script; its output lands on the serial console as
-# connect/creation evidence. The helper retries the connect itself
-# (2s x 60), and events sent before it connects are queued host-side.
+# /dev/ttyS1 is the engine's second UART (COM2: 0x2f8, IRQ 3, declared
+# as a PNP0501 device in the engine's DSDT, so the kernel's built-in
+# 8250/PNP layer enumerates it - no kernel modules involved, which
+# matters because the android-x86 9.0-r2 image ships no virtio_net and
+# the TCP transport through the mini-NAT has no route). The helper
+# opens the tty raw and turns 16-byte host events into uinput
+# touch/key events. Detached so it survives this script; its output
+# lands on the serial console as evidence. Events sent before it opens
+# queue inside the engine's UART device - nothing is lost.
 if [ -x /system/bin/enginehelper ]; then
-  (setsid /system/bin/enginehelper 10.0.2.2 55551 >/dev/ttyS0 2>&1 &)
+  (setsid /system/bin/enginehelper /dev/ttyS1 >/dev/ttyS0 2>&1 &)
 fi
 log -t EngineOS "first-boot provisioning done"
 EOF

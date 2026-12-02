@@ -177,7 +177,39 @@ pub fn install(mem: &GuestMemory, vcpu_count: u32) -> Result<()> {
         0x00, 0x00, 0x00, 0x80, 0xff, 0xff, 0xbf, 0xfe, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0,
         0x7e, 0x79, 0x00,
     ];
-    let dsdt = SdtHeader::new(b"DSDT", dsdt_body.to_vec()).to_bytes();
+    // COM2: the enginehelper input channel - a byte-for-byte clone of
+    // the COM1 device with its own unit, port window and line. The
+    // guest's PNP layer creates ttyS1 from it with zero kernel-module
+    // dependencies (the android-x86 9.0-r2 image ships no virtio_net,
+    // so the helper's TCP transport through the mini-NAT has no path;
+    // the 8250 driver and the PNP0501 binding are both built-in).
+    let com2: [u8; 45] = [
+        0x5b, 0x82, 0x2b, 0x43, 0x4f, 0x4d, 0x32, // Device(COM2)
+        0x08, 0x5f, 0x48, 0x49, 0x44, 0x0c, 0x41, 0xd0, 0x05, 0x01, // _HID = PNP0501
+        0x08, 0x5f, 0x55, 0x49, 0x44, 0x01, // _UID = 1
+        0x08, 0x5f, 0x43, 0x52, 0x53, 0x11, 0x10, 0x0a, 0x0d, // Name(_CRS) Buffer(13)
+        0x47, 0x01, 0xf8, 0x02, 0xf8, 0x02, 0x00, 0x08, // IO 0x2f8..0x2ff
+        0x22, 0x08, 0x00, // IRQ 3
+        0x79, 0x00, // EndTag
+    ];
+    // splice COM2 into the Scope as the second child (before PCI0)
+    let pci0_at = dsdt_body
+        .windows(7)
+        .position(|w| w == [0x5b, 0x82, 0x4e, 0x09, 0x50, 0x43, 0x49])
+        .expect("PCI0 device in DSDT");
+    let mut dsdt = dsdt_body.to_vec();
+    dsdt.splice(pci0_at..pci0_at, com2);
+    // re-lengthen the Scope's 2-byte PkgLength (it counts itself and
+    // everything after: old 211 == 224 - 13, the PkgLength offset)
+    let pkg_at = dsdt
+        .windows(3)
+        .position(|w| w == [0x10, 0x43, 0x0d])
+        .expect("Scope PkgLength in DSDT")
+        + 1;
+    let scope_len = (dsdt.len() - pkg_at) as u32;
+    dsdt[pkg_at] = 0x40 | (scope_len & 0xF) as u8;
+    dsdt[pkg_at + 1] = (scope_len >> 4) as u8;
+    let dsdt = SdtHeader::new(b"DSDT", dsdt).to_bytes();
     mem.write(DSDT_ADDR, &dsdt)?;
 
     // ---- RSDT / XSDT --------------------------------------------------------
@@ -259,6 +291,40 @@ mod tests {
         assert!(
             whole.windows(4).any(|w| w == b"COM1"),
             "no COM1 serial device in DSDT"
+        );
+        // COM2 (the enginehelper input channel): PNP0501 at 0x2f8 IRQ 3
+        let c2 = whole
+            .windows(4)
+            .position(|w| w == b"COM2")
+            .expect("no COM2 serial device in DSDT");
+        let dev = &whole[c2 - 3..c2 + 42]; // the 45-byte COM2 device run
+        assert!(
+            dev.windows(6)
+                .any(|w| w == [0x47, 0x01, 0xf8, 0x02, 0xf8, 0x02]),
+            "COM2 _CRS does not declare the 0x2f8 window"
+        );
+        assert!(
+            dev.windows(3).any(|w| w == [0x22, 0x08, 0x00]),
+            "COM2 _CRS does not declare IRQ 3"
+        );
+        // the Scope's 2-byte PkgLength must still span the body exactly:
+        // locate it via the Scope's name (the patched bytes no longer
+        // match the original signature)
+        let sb = whole
+            .windows(4)
+            .position(|w| w == b"_SB_")
+            .expect("Scope name in DSDT");
+        let pl = sb - 3; // ScopeOp (1) + the two PkgLength bytes precede _SB_
+        let b0 = whole[pl + 1];
+        let b1 = whole[pl + 2];
+        assert_eq!(b0 & 0xC0, 0x40, "Scope PkgLength is not the 2-byte form");
+        let scope_len = ((b0 & 0x0F) as usize) | ((b1 as usize) << 4);
+        let body_len = whole.len() - 36;
+        let field_start_body = pl + 1 - 36;
+        assert_eq!(
+            scope_len,
+            body_len - field_start_body,
+            "Scope PkgLength does not span the DSDT body"
         );
     }
 

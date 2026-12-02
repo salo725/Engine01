@@ -1,11 +1,21 @@
 //! Host side of the enginehelper input route.
 //!
 //! The guest's `enginehelper` process (built with the Android NDK,
-//! installed into the system image, started by init at boot) connects
-//! back through the engine's mini-NAT to `10.0.2.2:<port>` - QEMU
-//! user-mode semantics, which the NAT maps to host localhost. This
-//! module owns the listening side of that connection and the event
-//! queue the rest of the engine pushes into it.
+//! installed into the system image, started by init at boot) receives
+//! 16-byte touch/key events from the host over one of two transports:
+//!
+//! * TCP through the engine's mini-NAT to `10.0.2.2:<port>` (QEMU
+//!   user-mode semantics, which the NAT maps to host localhost) - the
+//!   generic route, which needs guest networking;
+//! * a second 16550 UART (COM2, 0x2f8, IRQ 3, declared as a PNP0501
+//!   device in the DSDT) - the android-x86 9.0-r2 image ships no
+//!   virtio_net module at all (run 46910544656: `Network is
+//!   unreachable` forever, `/proc/config.gz` says CONFIG_VIRTIO_NET=m
+//!   but no virtio_net.ko exists anywhere in the ISO), while the
+//!   8250 driver and the PNP0501 binding are built into every kernel.
+//!   The events queue inside the UART device - the same RBR path the
+//!   typed console proves on COM1 - and the guest's writes go to the
+//!   sink, where the stream below is parsed.
 //!
 //! This is the product's input path: absolute-coordinate touch events
 //! (the uinput touchscreen the helper creates) and key events, the
@@ -204,6 +214,218 @@ impl HelperHost {
     }
 }
 
+// ---------------------------------------------------------------------------
+// The serial transport (COM2)
+// ---------------------------------------------------------------------------
+
+/// The guest->host byte stream from COM2: the first 8 bytes are the
+/// hello, every later 16-byte unit a pong. Nothing else ever crosses
+/// this line (it is not the console), so the framing is exact.
+#[derive(Default)]
+struct HelperSerialRx {
+    buf: Vec<u8>,
+}
+
+impl HelperSerialRx {
+    /// Feed one guest-written byte; flips `connected` on a valid hello.
+    fn feed(&mut self, b: u8, signals: &HelperSignals) {
+        self.buf.push(b);
+        if !signals.connected.load(Ordering::Relaxed) {
+            if self.buf.len() < 8 {
+                return;
+            }
+            let ok = {
+                let h = &self.buf[..8];
+                let magic = u32::from_le_bytes(h[0..4].try_into().unwrap());
+                let version = u32::from_le_bytes(h[4..8].try_into().unwrap());
+                magic == HELPER_MAGIC && version == HELPER_VERSION
+            };
+            self.buf.clear();
+            if ok {
+                signals.connected.store(true, Ordering::Relaxed);
+            }
+        } else if self.buf.len() >= 16 {
+            let kind = u32::from_le_bytes(self.buf[0..4].try_into().unwrap());
+            self.buf.drain(..16);
+            if kind == EV_PONG {
+                signals.pongs.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// The counters and flags the sink shares with [`HelperSerial`].
+struct HelperSignals {
+    connected: AtomicBool,
+    pongs: AtomicU64,
+}
+
+/// A pong reply kind (matches the helper's wire protocol).
+const EV_PONG: u32 = 6;
+
+/// COM2's I/O window and line (mirrors the DSDT's COM2 device).
+pub const HELPER_UART_PORT: u16 = 0x2F8;
+pub const HELPER_UART_IRQ: u32 = 3;
+/// Bound the in-UART event backlog: 256 events' worth of bytes.
+const HELPER_UART_CAP: usize = 4096;
+
+/// The serial transport: owns the COM2 UART device and speaks the same
+/// event protocol as [`HelperHost`] over its RBR/sink pair.
+pub struct HelperSerial {
+    /// The COM2 device (register it at the PIO bus; the Machine does).
+    pub uart: Arc<Mutex<crate::devices::serial::Serial>>,
+    signals: Arc<HelperSignals>,
+    /// Events written into the UART.
+    pub sent: AtomicU64,
+}
+
+impl HelperSerial {
+    /// Build the transport and its UART (not yet PIO-registered; the
+    /// caller owns that so a Machine can wire it into its bus).
+    pub fn new(irq: crate::devices::IrqCtl) -> Arc<HelperSerial> {
+        let signals = Arc::new(HelperSignals {
+            connected: AtomicBool::new(false),
+            pongs: AtomicU64::new(0),
+        });
+        let s = signals.clone();
+        let rx_sink = Arc::new(Mutex::new(HelperSerialRx::default()));
+        let uart = crate::devices::serial::Serial::new(
+            HELPER_UART_PORT,
+            Box::new(move |b| {
+                if let Ok(mut g) = rx_sink.lock() {
+                    g.feed(b, &s);
+                }
+            }),
+            irq,
+            HELPER_UART_IRQ,
+        );
+        Arc::new(HelperSerial {
+            uart: Arc::new(Mutex::new(uart)),
+            signals,
+            sent: AtomicU64::new(0),
+        })
+    }
+
+    /// True once the guest helper's hello arrived over COM2.
+    pub fn connected(&self) -> bool {
+        self.signals.connected.load(Ordering::Relaxed)
+    }
+
+    /// Pongs received so far.
+    pub fn pongs(&self) -> u64 {
+        self.signals.pongs.load(Ordering::Relaxed)
+    }
+
+    /// Queue one event into the UART (bounded: a stale backlog is
+    /// worth less than the latest event - drop-oldest like the TCP
+    /// route's queue).
+    fn push(&self, ev: [u8; 16]) {
+        if let Ok(mut u) = self.uart.lock() {
+            if u.rx_pending() + ev.len() > HELPER_UART_CAP {
+                let excess = u.rx_pending() + ev.len() - HELPER_UART_CAP;
+                u.rx_pop_oldest(excess);
+            }
+            u.rx_bytes(&ev);
+        }
+        self.sent.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Touch down at ABS coordinates (0..32767).
+    pub fn send_touch_down(&self, x: u32, y: u32) {
+        self.push(encode(EV_TOUCH_DOWN, x.min(32767), y.min(32767), 0));
+    }
+
+    /// Touch move (only valid while a touch is down).
+    pub fn send_touch_move(&self, x: u32, y: u32) {
+        self.push(encode(EV_TOUCH_MOVE, x.min(32767), y.min(32767), 0));
+    }
+
+    /// Touch up.
+    pub fn send_touch_up(&self) {
+        self.push(encode(EV_TOUCH_UP, 0, 0, 0));
+    }
+
+    /// Key event (`code` is a Linux evdev key code).
+    pub fn send_key(&self, code: u32, down: bool) {
+        self.push(encode(EV_KEY_EVENT, code, u32::from(down), 0));
+    }
+
+    /// Liveness ping.
+    pub fn send_ping(&self) {
+        self.push(encode(EV_PING, 1, 0, 0));
+    }
+}
+
+/// The live enginehelper route: which transport carries the product
+/// input events for this machine.
+pub enum HelperRoute {
+    /// No route (the caller owns input itself).
+    Off,
+    /// COM2: the second UART (see [`HelperSerial`]).
+    Serial(Arc<HelperSerial>),
+    /// The TCP listener through the mini-NAT (see [`HelperHost`]).
+    Tcp(Arc<HelperHost>),
+}
+
+impl HelperRoute {
+    /// True once the guest helper has connected and handshaken.
+    pub fn connected(&self) -> bool {
+        match self {
+            HelperRoute::Off => false,
+            HelperRoute::Serial(s) => s.connected(),
+            HelperRoute::Tcp(h) => h.connected(),
+        }
+    }
+
+    /// The TCP listener port, when this is the TCP transport.
+    pub fn tcp_port(&self) -> Option<u16> {
+        match self {
+            HelperRoute::Tcp(h) => Some(h.port()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn send_touch_down(&self, x: u32, y: u32) {
+        match self {
+            HelperRoute::Off => {}
+            HelperRoute::Serial(s) => s.send_touch_down(x, y),
+            HelperRoute::Tcp(h) => h.send_touch_down(x, y),
+        }
+    }
+
+    pub(crate) fn send_touch_move(&self, x: u32, y: u32) {
+        match self {
+            HelperRoute::Off => {}
+            HelperRoute::Serial(s) => s.send_touch_move(x, y),
+            HelperRoute::Tcp(h) => h.send_touch_move(x, y),
+        }
+    }
+
+    pub(crate) fn send_touch_up(&self) {
+        match self {
+            HelperRoute::Off => {}
+            HelperRoute::Serial(s) => s.send_touch_up(),
+            HelperRoute::Tcp(h) => h.send_touch_up(),
+        }
+    }
+
+    pub(crate) fn send_key(&self, code: u32, down: bool) {
+        match self {
+            HelperRoute::Off => {}
+            HelperRoute::Serial(s) => s.send_key(code, down),
+            HelperRoute::Tcp(h) => h.send_key(code, down),
+        }
+    }
+
+    pub(crate) fn send_ping(&self) {
+        match self {
+            HelperRoute::Off => {}
+            HelperRoute::Serial(s) => s.send_ping(),
+            HelperRoute::Tcp(h) => h.send_ping(),
+        }
+    }
+}
+
 /// Read the 8-byte E01H hello with a bounded wait.
 fn handshake(s: &mut TcpStream) -> bool {
     let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(1500)));
@@ -242,6 +464,119 @@ pub fn pixel_to_abs(x: u32, y: u32, w: u32, h: u32) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices::PioDevice;
+
+    /// Read one byte from the UART as the guest would (RBR read at the
+    /// COM2 window).
+    fn guest_read(uart: &mut crate::devices::serial::Serial) -> u8 {
+        uart.pio_read(HELPER_UART_PORT, 1) as u8
+    }
+
+    /// Write one byte into the UART as the guest would (THR write).
+    fn guest_write(uart: &mut crate::devices::serial::Serial, b: u8) {
+        uart.pio_write(HELPER_UART_PORT, 1, u32::from(b));
+    }
+
+    #[test]
+    fn helper_serial_round_trip_through_the_uart() {
+        // The serial transport queues events exactly like the TCP one:
+        // the 16-byte wire units surface from the RBR in order, and a
+        // full event cycle (down, move, up, key, ping) reads back
+        // byte-identical to the TCP encoding.
+        let t = HelperSerial::new(crate::devices::IrqCtl::null());
+        t.send_touch_down(100, 200);
+        t.send_touch_move(150, 220);
+        t.send_touch_up();
+        t.send_key(4, true);
+        t.send_ping();
+        assert_eq!(t.sent.load(Ordering::Relaxed), 5);
+        let mut got = [0u8; 16 * 5];
+        {
+            let mut u = t.uart.lock().unwrap();
+            for b in got.iter_mut() {
+                *b = guest_read(&mut u);
+            }
+        }
+        let ev = |i: usize| {
+            (
+                u32::from_le_bytes(got[i * 16..i * 16 + 4].try_into().unwrap()),
+                u32::from_le_bytes(got[i * 16 + 4..i * 16 + 8].try_into().unwrap()),
+                u32::from_le_bytes(got[i * 16 + 8..i * 16 + 12].try_into().unwrap()),
+            )
+        };
+        assert_eq!(ev(0), (1, 100, 200)); // down
+        assert_eq!(ev(1), (2, 150, 220)); // move
+        assert_eq!(ev(2), (3, 0, 0)); // up
+        assert_eq!(ev(3), (4, 4, 1)); // key down
+        assert_eq!(ev(4).0, 5); // ping
+                                // the queue drained exactly
+        assert_eq!(t.uart.lock().unwrap().rx_pending(), 0);
+    }
+
+    #[test]
+    fn helper_serial_hello_and_pong_via_guest_writes() {
+        // The guest helper's hello (8 bytes into the THR) flips
+        // connected; later 16-byte units count as pongs.
+        let t = HelperSerial::new(crate::devices::IrqCtl::null());
+        let mut hello = [0u8; 8];
+        hello[0..4].copy_from_slice(&HELPER_MAGIC.to_le_bytes());
+        hello[4..8].copy_from_slice(&HELPER_VERSION.to_le_bytes());
+        {
+            let mut u = t.uart.lock().unwrap();
+            for b in hello {
+                guest_write(&mut u, b);
+            }
+        }
+        assert!(t.connected());
+        assert_eq!(t.pongs(), 0);
+        let pong = encode(EV_PONG, 1, 0, 0);
+        {
+            let mut u = t.uart.lock().unwrap();
+            for b in pong {
+                guest_write(&mut u, b);
+            }
+        }
+        assert_eq!(t.pongs(), 1);
+    }
+
+    #[test]
+    fn helper_serial_hello_rejects_bad_magic() {
+        let t = HelperSerial::new(crate::devices::IrqCtl::null());
+        {
+            let mut u = t.uart.lock().unwrap();
+            for b in [0u8; 8] {
+                guest_write(&mut u, b);
+            }
+        }
+        assert!(!t.connected());
+    }
+
+    #[test]
+    fn helper_serial_queue_is_bounded() {
+        // 300 queued events exceed the 4096-byte cap; the oldest bytes
+        // drop, the latest event survives intact (a stale backlog is
+        // worth less than the newest input).
+        let t = HelperSerial::new(crate::devices::IrqCtl::null());
+        for i in 0..300u32 {
+            t.send_touch_down(i, i);
+        }
+        let mut u = t.uart.lock().unwrap();
+        assert!(u.rx_pending() <= 4096 + 16);
+        // the last event is intact at the tail
+        let mut tail = [0u8; 16];
+        let pending = u.rx_pending();
+        for _ in 0..(pending - 16) {
+            guest_read(&mut u);
+        }
+        for b in tail.iter_mut() {
+            *b = guest_read(&mut u);
+        }
+        assert_eq!(
+            u32::from_le_bytes(tail[4..8].try_into().unwrap()),
+            299,
+            "the newest event must survive the bound"
+        );
+    }
 
     #[test]
     fn event_encoding_matches_helper_wire_format() {

@@ -38,6 +38,25 @@ impl Default for ScreenConfig {
     }
 }
 
+/// Transport for the enginehelper input route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
+pub enum HelperTransport {
+    /// No helper route: the caller owns input itself (the engine-ui
+    /// runtime drives its own InputRouter).
+    Off,
+    /// A second 16550 UART (COM2, 0x2f8, IRQ 3, PNP0501 in the DSDT).
+    /// Works with zero guest kernel-module dependencies - the 8250
+    /// driver and the PNP0501 binding are built into every kernel
+    /// (the android-x86 9.0-r2 image ships no virtio_net at all, so
+    /// TCP through the mini-NAT has no path there).
+    #[default]
+    Serial,
+    /// A TCP listener inside the Machine (port scan from 55551); the
+    /// guest helper connects to 10.0.2.2 through the mini-NAT - needs
+    /// guest networking.
+    Tcp,
+}
+
 /// Virtual machine configuration.
 #[derive(Debug, Clone)]
 pub struct VmConfig {
@@ -63,12 +82,12 @@ pub struct VmConfig {
     pub screen: ScreenConfig,
     /// Enable the PS/2 keyboard/mouse controller.
     pub ps2_enabled: bool,
-    /// Enable the enginehelper host listener inside the Machine
-    /// (port scan from 55551). Leave off when the caller owns the
-    /// helper route - the engine-ui runtime binds the port itself and
-    /// routes through its own InputRouter; two listeners would race
-    /// and the Machine's would be an unreachable orphan on 55552.
-    pub helper_enabled: bool,
+    /// The enginehelper input route's transport. Serial (a second
+    /// UART the guest kernel discovers from the DSDT, no modules
+    /// needed) is the default; the engine-ui runtime sets Off (it
+    /// drives input itself) and the TCP variant exists for callers
+    /// with working guest networking.
+    pub helper_transport: HelperTransport,
 }
 
 impl Default for VmConfig {
@@ -85,7 +104,7 @@ impl Default for VmConfig {
             port_forwards: Vec::new(),
             screen: ScreenConfig::default(),
             ps2_enabled: true,
-            helper_enabled: true,
+            helper_transport: HelperTransport::default(),
         }
     }
 }

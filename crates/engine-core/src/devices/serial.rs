@@ -92,6 +92,19 @@ impl Serial {
         self.update_irq();
     }
 
+    /// Host input bytes the guest has not read yet.
+    pub fn rx_pending(&self) -> usize {
+        self.rx.len()
+    }
+
+    /// Drop the oldest `n` host input bytes (a caller bounding its own
+    /// queue: stale events are worth less than the latest).
+    pub fn rx_pop_oldest(&mut self, n: usize) {
+        let n = n.min(self.rx.len());
+        self.rx.drain(..n);
+        self.update_irq();
+    }
+
     /// Drive the interrupt line from the pending conditions. The line
     /// is level-asserted while either interrupt is pending and enabled
     /// (RDAI outranks THRI on the IIR, but either raises the line).

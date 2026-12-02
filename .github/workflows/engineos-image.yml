@@ -206,13 +206,17 @@ jobs:
           # Markers: the kernel banner, the userspace handoff, and the SRC
           # device. This battery proves THE PRODUCT INPUT ROUTE end to end:
           # the guest enginehelper (cross-built with the NDK in the image
-          # job, installed to /system/bin, started by the first-boot script
-          # with the uinput module loaded) connects back through the
-          # engine's mini-NAT to the HelperHost listener
-          # (10.0.2.2:55551 -> host localhost), and the engine-cli
-          # --helper schedule taps the uiautomator-mapped Gallery icon
-          # (372,630). The tap goes through the guest's uinput touchscreen
-          # - absolute coordinates, no pointer state (unlike the PS/2 route,
+          # job, installed to /system/bin, started by the first-boot
+          # script with the uinput module loaded) opens /dev/ttyS1 -
+          # COM2, the engine's second 16550 UART (0x2f8, IRQ 3,
+          # PNP0501 in the DSDT), a transport with ZERO kernel-module
+          # dependencies (the android-x86 9.0-r2 image ships no
+          # virtio_net, so the TCP transport through the mini-NAT has
+          # no route there - runs 46903569479/46905621737/46910544656)
+          # - and the engine-cli --helper schedule taps the
+          # uiautomator-mapped Gallery icon (372,630). The tap goes
+          # through the guest's uinput touchscreen - absolute
+          # coordinates, no pointer state (unlike the PS/2 route,
           # whose chain is bit-perfect but whose sprite the android-x86
           # 9.0-r2 framework never moves). Gate:
           # ==HELPER-TAP-OPENED-OK== built from a shell variable ($V) -
@@ -226,7 +230,8 @@ jobs:
           # uinput keyboard then presses BACK (key code 4) and focus
           # must return to the launcher. Frame dumps t45 (pre-tap
           # launcher) / t60 (Gallery open) / t75 (post-BACK launcher)
-          # bracket the whole sequence.
+          # bracket the whole sequence; Y2 prints the ttyS1 PNP
+          # enumeration evidence.
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -236,7 +241,7 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; zcat /proc/config.gz 2>/dev/null | grep -E "CONFIG_VIRTIO_NET|CONFIG_UINPUT|CONFIG_VIRTIO_BLK|CONFIG_E1000" ; ls -la /dev/uinput 2>&1; ls /system/lib/modules 2>/dev/null | head -12; ifconfig -a 2>/dev/null | head -6; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dmesg | grep -iE "ttyS[0-9]" | tail -4; ls -la /dev/ttyS1 /dev/uinput 2>&1; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
             --type-delay 20 \
             --expect-typed "==HELPER-TAP-OPENED-OK==" \
             --nic \

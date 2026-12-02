@@ -28,6 +28,7 @@ use crate::error::{CoreError, Result};
 use crate::guestmem::GuestMemory;
 use crate::hypervisor::{ExitReply, Hypervisor, Vcpu, VcpuExit};
 use crate::net::nat::{HostFwd, Nat};
+use crate::vm::helper::HelperRoute;
 use crate::vm::metrics::Metrics;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -96,9 +97,9 @@ pub struct Machine {
     /// device context PIO exits already use - the path every working
     /// boot run has proven safe since the first milestone.
     host_mouse: Arc<Mutex<Vec<MouseIn>>>,
-    /// The enginehelper TCP route (absolute touch/key events into the
-    /// guest's uinput devices, via the mini-NAT); see [`vm::helper`].
-    helper: Option<Arc<crate::vm::helper::HelperHost>>,
+    /// The live enginehelper input route (serial UART, TCP, or none);
+    /// see [`vm::helper`].
+    helper: crate::vm::helper::HelperRoute,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
     started_at: Mutex<Option<Instant>>,
 }
@@ -107,6 +108,8 @@ impl Machine {
     /// Build a machine from a configuration (does not start it).
     pub fn new(cfg: VmConfig, serial_stdout: bool) -> Result<Machine> {
         cfg.validate()?;
+        // hoisted before `cfg` moves into the machine struct
+        let helper_transport = cfg.helper_transport;
         let mem = Arc::new(GuestMemory::new(cfg.mem_mb)?);
 
         // --- hypervisor -----------------------------------------------------
@@ -242,6 +245,22 @@ impl Machine {
             crate::consts::SERIAL_PORT,
             crate::consts::SERIAL_PORT + 7,
         );
+        // The helper route's serial transport: COM2. Constructed here
+        // (the sink needs the irq_ctl) and registered whether or not the
+        // guest helper ever opens the line - the DSDT's COM2 device is
+        // what makes the kernel enumerate ttyS1 at all.
+        let helper_serial = match helper_transport {
+            crate::config::HelperTransport::Serial => {
+                let t = crate::vm::helper::HelperSerial::new(irq_ctl.clone());
+                pio.register(
+                    t.uart.clone(),
+                    crate::vm::helper::HELPER_UART_PORT,
+                    crate::vm::helper::HELPER_UART_PORT + 7,
+                );
+                Some(t)
+            }
+            _ => None,
+        };
         pio.register(
             i8042.clone(),
             crate::consts::PS2_DATA_PORT,
@@ -284,8 +303,6 @@ impl Machine {
             None => None,
         };
         let vram_gpa = mem.vram_gpa();
-        // hoisted before `cfg` moves into the machine struct
-        let helper_enabled = cfg.helper_enabled;
         let metrics = Arc::new(Metrics::default());
         let boot_state = boot::setup(
             &mem,
@@ -324,26 +341,30 @@ impl Machine {
             paused: Arc::new(AtomicBool::new(false)),
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
             host_mouse: Arc::new(Mutex::new(Vec::new())),
-            helper: if helper_enabled {
-                // The enginehelper listener is independent of the vCPU
-                // threads (pure TCP through the mini-NAT), so every
-                // machine gets one; ports scan upward from the default
-                // so multi-instance machines do not collide. Callers
-                // that own the helper route themselves (the engine-ui
-                // runtime binds 55551 and routes through its own
-                // InputRouter) set helper_enabled=false to avoid an
-                // orphaned second listener.
-                match crate::vm::helper::HelperHost::spawn(crate::vm::helper::HELPER_PORT) {
-                    Ok(h) => Some(h),
-                    // A machine must still run without the input route
-                    // (host firewalls, no sockets in a test harness).
-                    Err(e) => {
-                        eprintln!("engine-core: enginehelper host unavailable: {e}");
-                        None
+            helper: match helper_transport {
+                // The serial transport was built alongside the PIO bus
+                // (COM2's sink needs the irq controller); the guest's
+                // kernel enumerates ttyS1 from the DSDT device, the
+                // guest helper opens it, and events queue inside the
+                // UART device until the guest reads them.
+                crate::config::HelperTransport::Serial => {
+                    HelperRoute::Serial(helper_serial.expect("serial helper built"))
+                }
+                // The TCP listener is independent of the vCPU threads
+                // (pure TCP through the mini-NAT); ports scan upward
+                // from the default so multi-instance machines do not
+                // collide. A machine must still run without it (host
+                // firewalls, no sockets in a test harness).
+                crate::config::HelperTransport::Tcp => {
+                    match crate::vm::helper::HelperHost::spawn(crate::vm::helper::HELPER_PORT) {
+                        Ok(h) => HelperRoute::Tcp(h),
+                        Err(e) => {
+                            eprintln!("engine-core: enginehelper host unavailable: {e}");
+                            HelperRoute::Off
+                        }
                     }
                 }
-            } else {
-                None
+                crate::config::HelperTransport::Off => HelperRoute::Off,
             },
             threads: Mutex::new(Vec::new()),
             started_at: Mutex::new(None),
@@ -513,15 +534,15 @@ impl Machine {
     // enginehelper route (absolute input; see `vm::helper`)
     // ------------------------------------------------------------------
 
-    /// The helper listener port (the guest helper connects to
-    /// 10.0.2.2:<port>), or None when the route is unavailable.
+    /// The TCP listener port (the guest helper connects to
+    /// 10.0.2.2:<port>), or None on the serial transport / off.
     pub fn helper_port(&self) -> Option<u16> {
-        self.helper.as_ref().map(|h| h.port())
+        self.helper.tcp_port()
     }
 
     /// True once the guest helper has connected and handshaken.
     pub fn helper_connected(&self) -> bool {
-        self.helper.as_ref().is_some_and(|h| h.connected())
+        self.helper.connected()
     }
 
     /// Tap the guest touchscreen at screen PIXELS (x,y), converted to
@@ -529,57 +550,50 @@ impl Machine {
     /// tap goes straight to the window under the coordinates - no
     /// pointer state involved (unlike the PS/2 route).
     pub fn helper_tap(&self, x: u32, y: u32) {
-        let Some(h) = self.helper.as_ref() else {
-            return;
-        };
         let (w, hh, _) = self.screen_mode();
         if w == 0 || hh == 0 {
             return;
         }
         let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
-        h.send_touch_down(ax, ay);
-        h.send_touch_up();
+        self.helper.send_touch_down(ax, ay);
+        self.helper.send_touch_up();
     }
 
     /// Touch-down (start of a drag) at screen pixels.
     pub fn helper_touch_down(&self, x: u32, y: u32) {
-        let Some(h) = self.helper.as_ref() else {
-            return;
-        };
         let (w, hh, _) = self.screen_mode();
         if w == 0 || hh == 0 {
             return;
         }
         let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
-        h.send_touch_down(ax, ay);
+        self.helper.send_touch_down(ax, ay);
     }
 
     /// Touch-move (drag) at screen pixels.
     pub fn helper_touch_move(&self, x: u32, y: u32) {
-        let Some(h) = self.helper.as_ref() else {
-            return;
-        };
         let (w, hh, _) = self.screen_mode();
         if w == 0 || hh == 0 {
             return;
         }
         let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
-        h.send_touch_move(ax, ay);
+        self.helper.send_touch_move(ax, ay);
     }
 
     /// Touch-up (end of a drag / tap).
     pub fn helper_touch_up(&self) {
-        if let Some(h) = self.helper.as_ref() {
-            h.send_touch_up();
-        }
+        self.helper.send_touch_up();
     }
 
     /// Key event through the helper's uinput keyboard (`code` is a
     /// Linux evdev key code, e.g. 4 = KEY_BACK, 1 = KEY_ESC).
     pub fn helper_key(&self, code: u32, down: bool) {
-        if let Some(h) = self.helper.as_ref() {
-            h.send_key(code, down);
-        }
+        self.helper.send_key(code, down);
+    }
+
+    /// Liveness ping; a connected guest helper answers with a pong
+    /// (counted per transport; see [`vm::helper`]).
+    pub fn helper_ping(&self) {
+        self.helper.send_ping();
     }
 
     /// Key press + release in one call.

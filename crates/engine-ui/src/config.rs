@@ -233,10 +233,11 @@ impl AppConfig {
                 height: inst.screen_h,
             },
             ps2_enabled: true,
-            // the runtime owns the helper route: it binds HELPER_PORT
-            // itself and routes input through its InputRouter, so the
-            // Machine must not spawn a second listener
-            helper_enabled: false,
+            // the runtime owns input routing itself (its InputRouter);
+            // when it moves onto the machine's helper route it will use
+            // the serial transport - TCP needs guest networking, which
+            // the android-x86 image currently lacks entirely
+            helper_transport: engine_core::config::HelperTransport::Off,
         })
     }
 }

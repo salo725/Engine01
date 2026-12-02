@@ -243,38 +243,150 @@ impl Drop for UinputDev {
     }
 }
 
+/// Byte transport to the engine: the serial UART (COM2 in the engine's
+/// device model, a ttyS1 device path) or TCP through the mini-NAT
+/// (host:port). Both carry the same 16-byte events.
+enum Chan {
+    Serial(i32),
+    Tcp(TcpStream),
+}
+
+impl Chan {
+    fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        match self {
+            Chan::Serial(fd) => {
+                let mut off = 0;
+                while off < buf.len() {
+                    let n = unsafe {
+                        libc::write(
+                            *fd,
+                            buf[off..].as_ptr() as *const libc::c_void,
+                            buf.len() - off,
+                        )
+                    };
+                    if n < 0 {
+                        let e = std::io::Error::last_os_error();
+                        if e.raw_os_error() == Some(libc::EINTR) {
+                            continue;
+                        }
+                        return Err(e);
+                    }
+                    off += n as usize;
+                }
+                Ok(())
+            }
+            Chan::Tcp(s) => s.write_all(buf),
+        }
+    }
+
+    fn read_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> {
+        match self {
+            Chan::Serial(fd) => {
+                let mut got = 0;
+                while got < buf.len() {
+                    let n = unsafe {
+                        libc::read(
+                            *fd,
+                            buf[got..].as_mut_ptr() as *mut libc::c_void,
+                            buf.len() - got,
+                        )
+                    };
+                    if n == 0 {
+                        return Err(std::io::Error::other("serial: eof"));
+                    }
+                    if n < 0 {
+                        let e = std::io::Error::last_os_error();
+                        if e.raw_os_error() == Some(libc::EINTR) {
+                            continue;
+                        }
+                        return Err(e);
+                    }
+                    got += n as usize;
+                }
+                Ok(())
+            }
+            Chan::Tcp(s) => s.read_exact(buf),
+        }
+    }
+}
+
+/// Open the tty raw: no echo, no line discipline - the 16-byte binary
+/// protocol must cross unmodified. (The engine's UART ignores the
+/// divisor, so the speed setting is a formality.)
+fn open_serial(dev: &str) -> Result<i32, String> {
+    let cpath = std::ffi::CString::new(dev).map_err(|e| e.to_string())?;
+    let fd = unsafe { libc::open(cpath.as_ptr(), libc::O_RDWR | libc::O_NOCTTY) };
+    if fd < 0 {
+        return Err(format!(
+            "cannot open {dev}: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let mut tio: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::ioctl(fd, libc::TCGETS, &mut tio) } < 0 {
+        return Err(format!(
+            "TCGETS on {dev}: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    unsafe { libc::cfmakeraw(&mut tio) };
+    tio.c_cc[libc::VMIN] = 1;
+    tio.c_cc[libc::VTIME] = 0;
+    unsafe { libc::ioctl(fd, libc::TCSETS, &tio) };
+    Ok(fd)
+}
+
 #[cfg(unix)]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let host = args.get(1).cloned().unwrap_or_else(|| "10.0.2.2".into());
-    let port: u16 = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(55551);
+    let target = args.get(1).cloned().unwrap_or_else(|| "10.0.2.2".into());
 
-    println!("enginehelper: connecting to {host}:{port}");
-    // The first-boot script starts us at sys.boot_completed, but the
-    // guest's network (DHCP over the engine's mini-NAT) can lag that by
-    // tens of seconds - "Network is unreachable" (run 46900401755).
-    // Retry instead of exiting: the host listener is already bound, so
-    // the connection succeeds as soon as eth0 has a route. Host-side
-    // events queue until then; nothing is lost.
-    let mut stream = None;
-    for _ in 0..60 {
-        match TcpStream::connect((host.as_str(), port)) {
-            Ok(s) => {
-                stream = Some(s);
-                break;
-            }
+    // Serial first: a device path (e.g. /dev/ttyS1 - the engine's COM2)
+    // is the no-networking transport; the android-x86 9.0-r2 image
+    // ships no virtio_net module at all, so TCP through the mini-NAT
+    // has no route there (run 46910544656).
+    let mut chan = if target.starts_with('/') {
+        println!("enginehelper: opening {target}");
+        match open_serial(&target) {
+            Ok(fd) => Chan::Serial(fd),
             Err(e) => {
-                eprintln!("enginehelper: connect failed: {e}; retry in 2s");
-                std::thread::sleep(std::time::Duration::from_secs(2));
+                eprintln!("enginehelper: {e}");
+                std::process::exit(4);
             }
         }
-    }
-    let Some(stream) = stream else {
-        eprintln!("enginehelper: no route to {host}:{port} after 120s; giving up");
-        std::process::exit(1)
+    } else {
+        let port: u16 = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(55551);
+        println!("enginehelper: connecting to {target}:{port}");
+        // The first-boot script starts us at sys.boot_completed, but the
+        // guest's network (DHCP over the engine's mini-NAT) can lag that by
+        // tens of seconds - "Network is unreachable" (run 46900401755).
+        // Retry instead of exiting: the host listener is already bound, so
+        // the connection succeeds as soon as eth0 has a route. Host-side
+        // events queue until then; nothing is lost.
+        let mut stream = None;
+        for _ in 0..60 {
+            match TcpStream::connect((target.as_str(), port)) {
+                Ok(s) => {
+                    stream = Some(s);
+                    break;
+                }
+                Err(e) => {
+                    eprintln!("enginehelper: connect failed: {e}; retry in 2s");
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+            }
+        }
+        match stream {
+            Some(s) => {
+                let _ = s.set_nodelay(true);
+                Chan::Tcp(s)
+            }
+            None => {
+                eprintln!("enginehelper: no route to {target}:{port} after 120s; giving up");
+                std::process::exit(1);
+            }
+        }
     };
-    let mut stream = stream;
-    let _ = stream.set_nodelay(true);
 
     let touch = match UinputDev::open("Engine01 Touchscreen") {
         Ok(d) => d,
@@ -296,14 +408,14 @@ fn main() {
     let mut hello = [0u8; 8];
     hello[0..4].copy_from_slice(&HELPER_MAGIC.to_le_bytes());
     hello[4..8].copy_from_slice(&HELPER_VERSION.to_le_bytes());
-    if stream.write_all(&hello).is_err() {
+    if chan.write_all(&hello).is_err() {
         std::process::exit(3);
     }
 
     let mut tracking: i32 = -1;
     let mut event = [0u8; 16];
     loop {
-        if stream.read_exact(&mut event).is_err() {
+        if chan.read_exact(&mut event).is_err() {
             eprintln!("enginehelper: connection closed");
             break;
         }
@@ -329,7 +441,7 @@ fn main() {
                 let mut pong = [0u8; 16];
                 pong[0..4].copy_from_slice(&EV_PONG.to_le_bytes());
                 pong[4..8].copy_from_slice(&a.to_le_bytes());
-                let _ = stream.write_all(&pong);
+                let _ = chan.write_all(&pong);
             }
             _ => {}
         }

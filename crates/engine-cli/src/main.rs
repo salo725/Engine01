@@ -157,9 +157,11 @@ fn build_cfg(
         port_forwards: Vec::new(),
         screen: Default::default(),
         ps2_enabled: false,
-        // the CLI has no input router of its own: the Machine's
-        // HelperHost listener is the --helper schedule's target
-        helper_enabled: true,
+        // the CLI has no input router of its own: the Machine's helper
+        // route is the --helper schedule's target. Serial: the second
+        // UART (ttyS1) - works with zero guest kernel-module
+        // dependencies, unlike TCP through the mini-NAT.
+        helper_transport: engine_core::config::HelperTransport::Serial,
     };
     for (i, d) in disks.iter().enumerate() {
         // the first disk (EngineOS system) is read-only; instance data is rw
@@ -607,8 +609,11 @@ fn run_machine_once(cfg: VmConfig, opts: BootTestOpts) -> Result<(), String> {
                             let hc = machine.helper_connected();
                             if hc && !helper_was_connected {
                                 println!(
-                                    "engine-cli: enginehelper connected (port {})",
-                                    machine.helper_port().unwrap_or(0)
+                                    "engine-cli: enginehelper connected ({})",
+                                    machine
+                                        .helper_port()
+                                        .map(|p| format!("tcp port {p}"))
+                                        .unwrap_or_else(|| "serial ttyS1".into())
                                 );
                             }
                             helper_was_connected = hc;
