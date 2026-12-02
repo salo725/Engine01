@@ -7,12 +7,16 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-libc = { workspace = true, optional = true }
 serde = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 [features]
 default = []
-# Linux KVM backend
-kvm = ["dep:libc"]
-# Windows Hyper-V Platform (WHPX) backend - preview
+# Linux KVM backend (unix)
+kvm = []
+# Windows Hyper-V Platform (WHPX) backend (windows) - ABI-verified against
+# microsoft/openvmm; runtime bring-up in progress (userspace PIC + first
+# WHPX boot proof pending)
 whpx = []

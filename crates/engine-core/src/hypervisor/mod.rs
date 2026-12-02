@@ -90,6 +90,10 @@ pub trait Hypervisor: Send {
     fn configure(&mut self, _vcpu_count: u32) -> Result<()> {
         Ok(())
     }
+
+    /// Wake a vCPU blocked inside `run` (WHPX: `WHvCancelRunVirtualProcessor`;
+    /// KVM on unix uses `pthread_kill` instead, so the default is a no-op).
+    fn kick(&self, _vp: u32) {}
 }
 
 /// A virtual CPU.

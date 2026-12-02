@@ -9,6 +9,17 @@ members = [
     "crates/engine-ui",
     "crates/enginehelper",
 ]
+# Host binaries only: the guest-side enginehelper service (Android/Linux
+# termios + uinput) cross-builds inside the image workflow and must stay
+# out of host builds - notably the Windows/WHPX target.
+default-members = [
+    "crates/engine-core",
+    "crates/engine-bridge",
+    "crates/engine-keymap",
+    "crates/engine-image",
+    "crates/engine-cli",
+    "crates/engine-ui",
+]
 
 [workspace.package]
 version = "0.1.0"

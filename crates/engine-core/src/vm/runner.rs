@@ -113,14 +113,25 @@ impl Machine {
         let mem = Arc::new(GuestMemory::new(cfg.mem_mb)?);
 
         // --- hypervisor -----------------------------------------------------
-        #[cfg(feature = "kvm")]
-        let hyp: Box<dyn Hypervisor> = Box::new(crate::hypervisor::kvm::Kvm::new()?);
-        #[cfg(not(feature = "kvm"))]
+        // KVM on Linux, WHPX on Windows. The WHPX partition needs its
+        // vCPU-count property (and setup) before memory can be mapped, so
+        // `configure` runs here rather than at first vCPU creation.
+        #[cfg(all(unix, feature = "kvm"))]
+        let mut hyp: Box<dyn Hypervisor> = Box::new(crate::hypervisor::kvm::Kvm::new()?);
+        #[cfg(all(windows, feature = "whpx"))]
+        let mut hyp: Box<dyn Hypervisor> = crate::hypervisor::whpx::whpx_handle(cfg.vcpu_count)?;
+        #[cfg(not(any(all(unix, feature = "kvm"), all(windows, feature = "whpx"))))]
         let hyp: Box<dyn Hypervisor> = {
             return Err(CoreError::Unsupported(
-                "no hypervisor backend compiled (rebuild with --features kvm)".into(),
+                "no hypervisor backend compiled for this platform \
+                 (Linux: --features kvm, Windows: --features whpx)"
+                    .into(),
             ));
         };
+        {
+            let vcpu_count = cfg.vcpu_count;
+            hyp.configure(vcpu_count)?;
+        }
         let hypervisor = Arc::new(Mutex::new(hyp));
 
         {
@@ -476,6 +487,16 @@ impl Machine {
                 }
             }
         }
+        #[cfg(not(unix))]
+        {
+            // WHPX: cancel every VP's blocked run so the loops observe the
+            // shutdown flag and exit instead of blocking forever.
+            if let Ok(h) = self.hypervisor.lock() {
+                for vp in 0..self.cfg.vcpu_count {
+                    h.kick(vp);
+                }
+            }
+        }
     }
 
     /// Pause (park at the next exit boundary).
@@ -619,7 +640,11 @@ impl Machine {
         }
         #[cfg(not(unix))]
         {
-            // WHPX: vCPUs exit frequently; the queue drains at the next exit.
+            // WHPX: the blocked WHvRunVirtualProcessor returns with a
+            // Canceled exit; the loop re-runs and drains the queue.
+            if let Ok(h) = self.hypervisor.lock() {
+                h.kick(0);
+            }
         }
     }
 

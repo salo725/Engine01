@@ -33,6 +33,24 @@ jobs:
       - name: Tests
         run: cargo test --workspace --features engine-core/kvm
 
+  check-windows:
+    name: Check & Test (Windows / WHPX)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --features engine-core/whpx -- -D warnings
+      - name: Tests
+        # host crates only (default-members; the guest-side enginehelper
+        # service is not a host binary). Runs the WHPX ABI tests on real
+        # Windows: the MMIO MOV decoder and the 144-byte exit-context
+        # layout check.
+        run: cargo test --features engine-core/whpx
+
   build-linux:
     name: Build Linux binaries
     runs-on: ubuntu-latest
@@ -66,12 +84,12 @@ jobs:
   build-windows:
     name: Build Windows binaries (MSVC)
     runs-on: windows-latest
-    needs: check
+    needs: [check, check-windows]
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build (release, WHPX preview backend)
+      - name: Build (release, WHPX backend)
         run: cargo build --release --workspace --exclude enginehelper --features engine-core/whpx
       - name: Package
         shell: bash
