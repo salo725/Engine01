@@ -87,6 +87,10 @@ pub struct Machine {
     /// through `Hypervisor::kick` instead.
     #[cfg(unix)]
     vcpu_tids: Arc<Mutex<Vec<usize>>>,
+    /// Userspace 8259A pair (WHPX only; KVM uses its in-kernel irqchip).
+    pic: Option<Arc<Mutex<crate::devices::pic::Pic>>>,
+    /// The PIC claim closure the BSP's exit loop arms on the vCPU.
+    pic_claim: Option<crate::hypervisor::PicClaim>,
     /// Deferred host pointer input (see [`MouseIn`]). Host threads (the
     /// CLI driver, the UI) must NOT touch the i8042 and raise IRQ lines
     /// directly: with the in-kernel irqchip a halted vCPU sleeps inside
@@ -143,6 +147,13 @@ impl Machine {
         // property (and setup) before memory can be mapped.
         let mut hyp = build_hypervisor()?;
         hyp.configure(cfg.vcpu_count)?;
+        // WHPX has no in-kernel irqchip: the machine layer emulates the
+        // 8259A pair itself (devices raise lines into it; the BSP's exit
+        // loop claims the vector at injection time) and the kernel is told
+        // `noapic` to stay on that pair instead of probing for an IOAPIC
+        // that is not there.
+        let use_pic = hyp.name() == "WHPX";
+        let pic = use_pic.then(|| Arc::new(Mutex::new(crate::devices::pic::Pic::new())));
         let hypervisor = Arc::new(Mutex::new(hyp));
 
         {
@@ -163,13 +174,34 @@ impl Machine {
             }
         }
 
-        let irq_ctl = {
-            let hv = Arc::clone(&hypervisor);
-            IrqCtl::new(Arc::new(move |gsi, level| {
-                if let Ok(h) = hv.lock() {
-                    let _ = h.set_irq_line(gsi, level);
-                }
-            }))
+        let irq_ctl = match &pic {
+            Some(pic) => {
+                // Device lines feed the userspace PIC; a raised output
+                // kicks the BSP (it may sit blocked inside its run) so the
+                // exit loop claims and injects the vector.
+                let hv = Arc::clone(&hypervisor);
+                let pic = Arc::clone(pic);
+                IrqCtl::new(Arc::new(move |gsi, level| {
+                    let output = {
+                        let mut p = pic.lock().unwrap();
+                        p.set_line(gsi, level);
+                        p.output()
+                    };
+                    if output {
+                        if let Ok(h) = hv.lock() {
+                            h.kick(0);
+                        }
+                    }
+                }))
+            }
+            None => {
+                let hv = Arc::clone(&hypervisor);
+                IrqCtl::new(Arc::new(move |gsi, level| {
+                    if let Ok(h) = hv.lock() {
+                        let _ = h.set_irq_line(gsi, level);
+                    }
+                }))
+            }
         };
 
         // --- devices ---------------------------------------------------------
@@ -314,8 +346,24 @@ impl Machine {
             crate::consts::PM1A_EVT_PORT,
             crate::consts::PM_TIMER_PORT + 3,
         );
+        // The 8259A pair (WHPX path): master/slave command+data and the
+        // ELCR ports the kernel probes during PIC init.
+        if let Some(pic) = &pic {
+            pio.register(pic.clone(), 0x20, 0x21);
+            pio.register(pic.clone(), 0xA0, 0xA1);
+            pio.register(pic.clone(), 0x4D0, 0x4D1);
+        }
         pio.register_catch_all(pci.clone());
         let pio_bus = Arc::new(pio);
+
+        // The claim the BSP's exit loop arms on its vCPU: vector selection
+        // is the PIC's acknowledge cycle, so it runs exactly at injection
+        // time (and may yield None - a spurious, already-dropped line).
+        let pic_claim = pic.as_ref().map(|pic| {
+            let pic = Arc::clone(pic);
+            Arc::new(move || pic.lock().ok().and_then(|mut p| p.ack()))
+                as crate::hypervisor::PicClaim
+        });
 
         // --- firmware tables + kernel -------------------------------------------
         acpi::install(&mem, cfg.vcpu_count)?;
@@ -326,11 +374,18 @@ impl Machine {
         };
         let vram_gpa = mem.vram_gpa();
         let metrics = Arc::new(Metrics::default());
+        // The WHPX boot stays on the userspace 8259A pair (see the PIC
+        // wiring above); noapic keeps the kernel off the absent IOAPIC.
+        let cmdline = if use_pic {
+            format!("{} noapic", cfg.cmdline.trim_end())
+        } else {
+            cfg.cmdline.clone()
+        };
         let boot_state = boot::setup(
             &mem,
             &kernel,
             initrd.as_deref(),
-            &cfg.cmdline,
+            &cmdline,
             boot::BootScreen {
                 width: cfg.screen.width,
                 height: cfg.screen.height,
@@ -363,6 +418,8 @@ impl Machine {
             paused: Arc::new(AtomicBool::new(false)),
             #[cfg(unix)]
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
+            pic,
+            pic_claim,
             host_mouse: Arc::new(Mutex::new(Vec::new())),
             helper: match helper_transport {
                 // The serial transport was built alongside the PIO bus
@@ -763,6 +820,18 @@ impl Machine {
                 continue;
             }
             self.drain_host_mouse();
+            // The userspace PIC rides the BSP: when its output is high the
+            // vCPU gets the claim to consume at the inject (acknowledge)
+            // moment. APs never take PIC lines; passing None also clears
+            // any claim armed on them.
+            if let Some(pic) = &self.pic {
+                let claim = if vcpu.id() == 0 && pic.lock().unwrap().output() {
+                    self.pic_claim.clone()
+                } else {
+                    None
+                };
+                vcpu.inject_irq(claim);
+            }
             let exit = match vcpu.run(reply) {
                 Ok(e) => e,
                 Err(e) => {

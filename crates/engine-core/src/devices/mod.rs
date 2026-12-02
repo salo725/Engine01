@@ -8,6 +8,7 @@
 
 pub mod i8042;
 pub mod pci;
+pub mod pic;
 pub mod pm;
 pub mod rtc;
 pub mod serial;

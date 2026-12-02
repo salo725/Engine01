@@ -78,6 +78,18 @@ const WHV_X64_REGISTER_CR4: u32 = 0x001F;
 const WHV_X64_REGISTER_CR8: u32 = 0x0020;
 const WHV_X64_REGISTER_EFER: u32 = 0x2001;
 
+// ---- interrupt-injection registers (WinHvPlatformDefs.h) --------------
+/// `WHvRegisterPendingInterruption` (0x80000000): value bits - 0 pending,
+/// 1..3 type (0 = interrupt), 4 deliver-error-code, 5..8 instruction
+/// length, 9 nested event, 16..31 vector, 32..63 error code.
+const WHV_REGISTER_PENDING_INTERRUPTION: u32 = 0x8000_0000;
+/// `WHvRegisterDeliverabilityNotifications` (0x80000004): bit 1 arms the
+/// interrupt window (exit reason 7 when the guest can take an interrupt
+/// of at least the priority in bits 2..5; 0 = any).
+const WHV_REGISTER_DELIVERABILITY_NOTIFICATIONS: u32 = 0x8000_0004;
+/// `WHvRegisterInternalActivityState` (0x80000005): bit 1 = HaltSuspend.
+const WHV_REGISTER_INTERNAL_ACTIVITY_STATE: u32 = 0x8000_0005;
+
 /// General-purpose register name by 0..15 index (Rax..Rdi, R8..R15).
 const fn gp_reg(i: u8) -> Option<u32> {
     match i & 0xF {
@@ -391,6 +403,10 @@ pub struct WhpxVcpu {
     /// A read exit awaiting its reply: write the destination register and
     /// advance RIP once the machine answers.
     pending: Option<PendingReply>,
+    /// An armed userspace-PIC claim (see [`Vcpu::inject_irq`]).
+    pic_claim: Option<crate::hypervisor::PicClaim>,
+    /// The VP exited on `HLT` and sits in halt-suspend until an event.
+    halted: bool,
 }
 
 enum PendingReply {
@@ -438,7 +454,48 @@ impl WhpxVcpu {
                 },
             },
             pending: None,
+            pic_claim: None,
+            halted: false,
         }
+    }
+
+    /// Can the VP take a PIC interrupt right now? IF (rflags bit 9) set,
+    /// no interruption already pending (execution-state bit 6). The
+    /// deliverability window covers the blocked case.
+    fn pic_deliverable(vp: &WhvVpContext) -> bool {
+        vp.rflags & 0x200 != 0 && vp.execution_state & 0x40 == 0
+    }
+
+    /// Apply an armed PIC claim: claim the vector and queue it on the
+    /// pending-interruption register (QEMU's non-irqchip WHPX path -
+    /// `target/i386/whpx/whpx-all.c` `whpx_vcpu_pre_run`), or arm the
+    /// interrupt window when the guest cannot take it yet.
+    fn pic_injection(&mut self) -> Result<()> {
+        let Some(claim) = self.pic_claim.take() else {
+            return Ok(());
+        };
+        if Self::pic_deliverable(&self.ctx.vp) {
+            if let Some(vector) = claim() {
+                // pending | type=interrupt (0) | vector
+                let reg = 1u64 | ((vector as u64) << 16);
+                self.set_regs(&[(WHV_REGISTER_PENDING_INTERRUPTION, reg)])?;
+                if self.halted {
+                    // a suspended VP stays halted until the bit clears -
+                    // QEMU's whpx_vcpu_kick_out_of_hlt
+                    let cur = self.get_regs(&[WHV_REGISTER_INTERNAL_ACTIVITY_STATE])?[0];
+                    self.set_regs(&[(WHV_REGISTER_INTERNAL_ACTIVITY_STATE, cur & !0x2)])?;
+                }
+            }
+            // claim() = None: the line dropped before delivery (spurious);
+            // nothing to inject - the machine re-arms on its next pass
+        } else {
+            // blocked (IF clear or an interruption already queued): arm
+            // the window so exit reason 7 re-drives the loop when the
+            // guest opens up
+            self.set_regs(&[(WHV_REGISTER_DELIVERABILITY_NOTIFICATIONS, 0x2)])?;
+            self.pic_claim = Some(claim);
+        }
+        Ok(())
     }
 
     fn set_regs(&mut self, pairs: &[(u32, u64)]) -> Result<()> {
@@ -745,10 +802,21 @@ impl Vcpu for WhpxVcpu {
         self.id
     }
 
+    fn inject_irq(&mut self, claim: Option<crate::hypervisor::PicClaim>) {
+        self.pic_claim = claim;
+    }
+
     fn run(&mut self, reply: ExitReply) -> Result<VcpuExit> {
         if let ExitReply::Value(v) = reply {
             self.apply_reply(v)?;
         }
+        // A halted VP with nothing to deliver re-halts immediately on the
+        // next run; a brief park keeps that loop from spinning (an armed
+        // PIC claim skips the park - it clears the halt on delivery).
+        if self.halted && self.pic_claim.is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.pic_injection()?;
         // SAFETY: FFI per WinHvPlatform.h; ctx is a valid exit context of
         // exactly size_of::<WhvExitContext>() bytes.
         hres(unsafe {
@@ -759,6 +827,7 @@ impl Vcpu for WhpxVcpu {
                 std::mem::size_of::<WhvExitContext>() as u32,
             )
         })?;
+        self.halted = self.ctx.reason == WHV_RUN_VP_EXIT_REASON_X64_HALT;
         match self.ctx.reason {
             WHV_RUN_VP_EXIT_REASON_NONE => Ok(VcpuExit::Hlt),
             WHV_RUN_VP_EXIT_REASON_X64_IO_PORT_ACCESS => self.io_exit(),
@@ -876,6 +945,32 @@ pub fn whpx_handle() -> Result<Box<dyn Hypervisor>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The injection guard: IF (rflags bit 9) must be set and no
+    /// interruption may already be pending (execution-state bit 6).
+    #[test]
+    fn pic_delivery_guard() {
+        let vp = |rflags: u64, execution_state: u16| WhvVpContext {
+            execution_state,
+            instruction_length_and_cr8: 0,
+            reserved: 0,
+            reserved2: 0,
+            cs: WhvSegment {
+                base: 0,
+                limit: 0,
+                selector: 0,
+                attributes: 0,
+            },
+            rip: 0,
+            rflags,
+        };
+        assert!(!WhpxVcpu::pic_deliverable(&vp(0x2, 0)), "IF clear blocks");
+        assert!(WhpxVcpu::pic_deliverable(&vp(0x202, 0)), "IF set delivers");
+        assert!(
+            !WhpxVcpu::pic_deliverable(&vp(0x202, 0x40)),
+            "a pending interruption blocks"
+        );
+    }
 
     /// `mov %eax,(%rdx)` = 89 02: 32-bit store from Rax.
     #[test]

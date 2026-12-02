@@ -58,6 +58,12 @@ pub enum ExitReply {
     Value(u64),
 }
 
+/// A userspace-PIC interrupt claim: invoked exactly at the CPU's
+/// acknowledge cycle - the moment the backend actually injects - and
+/// yields the interrupt vector, or `None` if the line dropped before
+/// delivery (a spurious raise).
+pub type PicClaim = std::sync::Arc<dyn Fn() -> Option<u8> + Send + Sync>;
+
 /// A virtual machine: memory slots, vCPUs and IRQ lines.
 pub trait Hypervisor: Send {
     /// Human-readable backend name.
@@ -107,6 +113,12 @@ pub trait Vcpu: Send {
 
     /// CPU index.
     fn id(&self) -> u32;
+
+    /// Arm a userspace-PIC interrupt (WHPX: the claim is consumed and the
+    /// vector injected via the pending-interruption register; a `None`
+    /// claim clears any previously armed claim). KVM's in-kernel irqchip
+    /// delivers device lines itself, so the default is a no-op.
+    fn inject_irq(&mut self, _claim: Option<PicClaim>) {}
 
     /// Post-mortem register dump after a fatal exit. Returns the RIP so the
     /// caller can also fetch the faulting instruction bytes. Default: no
