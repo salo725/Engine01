@@ -25,6 +25,69 @@ impl DisplayView {
 
     /// Render.
     pub fn show(&mut self, ui: &mut Ui, app: &mut EngineApp) {
+        // ---- emulator control rail (LDPlayer-style right sidebar) ------
+        // The basic control overlay of the emulator interface: Android
+        // navigation keys, guest volume, shake, screenshot, the keymap
+        // overlay toggle and the settings shortcut, as a slim vertical
+        // rail beside the display. Wired through the real input paths
+        // (Android keycodes over ADB; the keymap overlay is P2's
+        // transparent per-key editor on top of this rail).
+        if app.rt.is_running() {
+            egui::SidePanel::right("emulator-rail")
+                .resizable(false)
+                .exact_width(58.0)
+                .frame(
+                    egui::Frame::group(ui.style())
+                        .inner_margin(egui::Margin::symmetric(5.0, 8.0))
+                        .fill(theme::PANEL),
+                )
+                .show_inside(ui, |ui| {
+                    ui.with_layout(
+                        egui::Layout::top_down_justified(egui::Align::Center),
+                        |ui| {
+                            if rail_button(ui, "◀", "Back: Android BACK") {
+                                android_key(app, 4);
+                            }
+                            if rail_button(ui, "⌂", "Home: return to the launcher") {
+                                android_key(app, 3);
+                            }
+                            if rail_button(ui, "▦", "Recents: running apps") {
+                                android_key(app, 187);
+                            }
+                            ui.add_space(6.0);
+                            ui.separator();
+                            if rail_button(ui, "＋", "Volume up") {
+                                android_key(app, 24);
+                            }
+                            if rail_button(ui, "－", "Volume down") {
+                                android_key(app, 25);
+                            }
+                            if rail_button(ui, "🔇", "Volume mute") {
+                                android_key(app, 164);
+                            }
+                            ui.add_space(6.0);
+                            ui.separator();
+                            if rail_button(ui, "⚡", "Shake the device") {
+                                shake(app);
+                            }
+                            if rail_button(
+                                ui,
+                                "▤",
+                                "Keymap overlay: place keyboard\nkeys over the game (P2 editor)",
+                            ) {
+                                self.overlay = !self.overlay;
+                            }
+                            if rail_button(ui, "📷", "Screenshot of the guest display") {
+                                self.screenshot(app);
+                            }
+                            if rail_button(ui, "⚙", "Emulator settings") {
+                                app.screen = crate::app::Screen::Settings;
+                            }
+                        },
+                    );
+                });
+        }
+
         // ---- toolbar --------------------------------------------------------
         ui.horizontal(|ui| {
             if !app.rt.is_running() {
@@ -283,4 +346,44 @@ fn vibrate(app: &mut EngineApp) {
             }
         });
     }
+}
+
+/// The rail's shake: a rapid three-pulse vibration burst, the emulator
+/// idiom for "shake the device" (a real accelerometer emulation is a
+/// later sensor item; the tactile burst is the visible response).
+fn shake(app: &mut EngineApp) {
+    let port = app.cfg.network.adb_host_port;
+    if app.rt.is_running() {
+        std::thread::spawn(move || {
+            if let Ok(mut adb) = engine_bridge::AdbClient::connect(port) {
+                let _ = adb.vibrate(120);
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                let _ = adb.vibrate(120);
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                let _ = adb.vibrate(120);
+            }
+        });
+    }
+}
+
+/// One Android key event over ADB (unambiguous Android keycodes; the
+/// helper's evdev path serves taps and moves, where its low latency
+/// matters).
+fn android_key(app: &mut EngineApp, keycode: u16) {
+    let port = app.cfg.network.adb_host_port;
+    if app.rt.is_running() {
+        std::thread::spawn(move || {
+            if let Ok(mut adb) = engine_bridge::AdbClient::connect(port) {
+                let _ = adb.key_event(keycode);
+            }
+        });
+    }
+}
+
+/// A square touch-friendly rail button.
+fn rail_button(ui: &mut Ui, icon: &str, tooltip: &str) -> bool {
+    let r = ui.add(
+        egui::Button::new(egui::RichText::new(icon).size(16.0)).min_size(egui::vec2(44.0, 40.0)),
+    );
+    r.on_hover_text(tooltip).clicked()
 }

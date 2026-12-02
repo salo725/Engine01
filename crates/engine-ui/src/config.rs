@@ -233,6 +233,10 @@ impl AppConfig {
                 height: inst.screen_h,
             },
             ps2_enabled: true,
+            // the runtime owns the helper route: it binds HELPER_PORT
+            // itself and routes input through its InputRouter, so the
+            // Machine must not spawn a second listener
+            helper_enabled: false,
         })
     }
 }

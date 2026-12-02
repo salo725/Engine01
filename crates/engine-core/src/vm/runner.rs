@@ -284,6 +284,8 @@ impl Machine {
             None => None,
         };
         let vram_gpa = mem.vram_gpa();
+        // hoisted before `cfg` moves into the machine struct
+        let helper_enabled = cfg.helper_enabled;
         let metrics = Arc::new(Metrics::default());
         let boot_state = boot::setup(
             &mem,
@@ -322,11 +324,15 @@ impl Machine {
             paused: Arc::new(AtomicBool::new(false)),
             vcpu_tids: Arc::new(Mutex::new(Vec::new())),
             host_mouse: Arc::new(Mutex::new(Vec::new())),
-            helper: {
+            helper: if helper_enabled {
                 // The enginehelper listener is independent of the vCPU
                 // threads (pure TCP through the mini-NAT), so every
                 // machine gets one; ports scan upward from the default
-                // so multi-instance machines do not collide.
+                // so multi-instance machines do not collide. Callers
+                // that own the helper route themselves (the engine-ui
+                // runtime binds 55551 and routes through its own
+                // InputRouter) set helper_enabled=false to avoid an
+                // orphaned second listener.
                 match crate::vm::helper::HelperHost::spawn(crate::vm::helper::HELPER_PORT) {
                     Ok(h) => Some(h),
                     // A machine must still run without the input route
@@ -336,6 +342,8 @@ impl Machine {
                         None
                     }
                 }
+            } else {
+                None
             },
             threads: Mutex::new(Vec::new()),
             started_at: Mutex::new(None),

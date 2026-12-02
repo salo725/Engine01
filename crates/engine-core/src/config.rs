@@ -63,6 +63,12 @@ pub struct VmConfig {
     pub screen: ScreenConfig,
     /// Enable the PS/2 keyboard/mouse controller.
     pub ps2_enabled: bool,
+    /// Enable the enginehelper host listener inside the Machine
+    /// (port scan from 55551). Leave off when the caller owns the
+    /// helper route - the engine-ui runtime binds the port itself and
+    /// routes through its own InputRouter; two listeners would race
+    /// and the Machine's would be an unreachable orphan on 55552.
+    pub helper_enabled: bool,
 }
 
 impl Default for VmConfig {
@@ -79,6 +85,7 @@ impl Default for VmConfig {
             port_forwards: Vec::new(),
             screen: ScreenConfig::default(),
             ps2_enabled: true,
+            helper_enabled: true,
         }
     }
 }

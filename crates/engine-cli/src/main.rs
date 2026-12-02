@@ -157,6 +157,9 @@ fn build_cfg(
         port_forwards: Vec::new(),
         screen: Default::default(),
         ps2_enabled: false,
+        // the CLI has no input router of its own: the Machine's
+        // HelperHost listener is the --helper schedule's target
+        helper_enabled: true,
     };
     for (i, d) in disks.iter().enumerate() {
         // the first disk (EngineOS system) is read-only; instance data is rw

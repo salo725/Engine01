@@ -56,15 +56,22 @@ const ABS_X: u16 = 0x00;
 const ABS_Y: u16 = 0x01;
 const BTN_TOOL_FINGER: u16 = 0x145;
 
-// uinput ioctls (Linux uapi, _IOC_NONE/_IOC_READ)
-const fn ioc(dir: u64, typ: u8, nr: u8, size: u8) -> libc::c_ulong {
-    ((dir << 30) | ((size as u64) << 16) | ((typ as u64) << 8) | (nr as u64)) as libc::c_ulong
+// uinput ioctls (Linux uapi, _IOC_NONE/_IOC_READ). The request type
+// differs by libc: glibc's ioctl takes c_ulong, bionic's (Android)
+// takes c_int - alias it per target so the same source cross-builds.
+#[cfg(target_os = "android")]
+type IoctlReq = libc::c_int;
+#[cfg(not(target_os = "android"))]
+type IoctlReq = libc::c_ulong;
+
+const fn ioc(dir: u64, typ: u8, nr: u8, size: u8) -> IoctlReq {
+    ((dir << 30) | ((size as u64) << 16) | ((typ as u64) << 8) | (nr as u64)) as IoctlReq
 }
-const UI_SET_EVBIT: libc::c_ulong = ioc(2, b'U', 100, 4);
-const UI_SET_KEYBIT: libc::c_ulong = ioc(2, b'U', 101, 4);
-const UI_SET_ABSBIT: libc::c_ulong = ioc(2, b'U', 103, 4);
-const UI_DEV_CREATE: libc::c_ulong = ioc(0, b'U', 1, 0);
-const UI_GET_SYSNAME: libc::c_ulong = ioc(2, b'U', 44, 3);
+const UI_SET_EVBIT: IoctlReq = ioc(2, b'U', 100, 4);
+const UI_SET_KEYBIT: IoctlReq = ioc(2, b'U', 101, 4);
+const UI_SET_ABSBIT: IoctlReq = ioc(2, b'U', 103, 4);
+const UI_DEV_CREATE: IoctlReq = ioc(0, b'U', 1, 0);
+const UI_GET_SYSNAME: IoctlReq = ioc(2, b'U', 44, 3);
 
 /// `struct uinput_user_dev` (Linux uapi).
 #[repr(C)]
@@ -109,7 +116,7 @@ impl UinputDev {
             return Err("cannot open /dev/uinput (root required: run `adb root` first)".into());
         }
         let dev = UinputDev { fd };
-        let set = |ioctl: libc::c_ulong, arg: libc::c_int| -> Result<(), String> {
+        let set = |ioctl: IoctlReq, arg: libc::c_int| -> Result<(), String> {
             let r = unsafe { libc::ioctl(dev.fd, ioctl, arg) };
             if r < 0 {
                 Err(format!(
