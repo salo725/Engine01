@@ -205,7 +205,7 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; ifconfig eth0 2>/dev/null | head -3; ls /system/lib/modules 2>/dev/null | grep -iE "virtio|uinput" | head -6; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
             --type-delay 20 \
             --expect-typed "==HELPER-TAP-OPENED-OK==" \
             --nic \

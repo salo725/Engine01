@@ -88,10 +88,15 @@ svc power stayon true
 # uinput: the enginehelper input route creates its virtual touchscreen
 # and keyboard through /dev/uinput; the module load must precede the
 # helper start below.
-for KO in psmouse atkbd uinput; do
+# virtio_net: android-x86 builds it modular (run 46903569479: three
+# virtio-pci devices probe but only virtio_blk binds - no netdevice,
+# the helper's connect got 'Network is unreachable' through its whole
+# 120s retry window, and the framework's EthernetService never DHCP'd).
+for KO in psmouse atkbd uinput virtio_net; do
   for MOD in /system/lib/modules/$KO.ko \
              /lib/modules/*/kernel/drivers/input/mouse/$KO.ko \
              /lib/modules/*/kernel/drivers/input/keyboard/$KO.ko \
+             /lib/modules/*/kernel/drivers/net/$KO.ko \
              /lib/modules/*/$KO.ko; do
     [ -f "$MOD" ] && insmod "$MOD" 2>/dev/null && break
   done
@@ -108,14 +113,20 @@ for D in /sys/bus/serio/devices/serio*; do
       echo "$(basename "$D")" > /sys/bus/serio/drivers/psmouse/bind 2>/dev/null ;;
   esac
 done
+# Networking: the engine's NAT is a FIXED 10.0.2.0/24 network (guest
+# 10.0.2.15, gateway 10.0.2.2, DNS 10.0.2.3, all served in-process by
+# the NAT module itself). android-x86's userspace never brought eth0 up
+# on its own within minutes (run 46903569479), so configure it
+# statically right here - deterministic, no DHCP dependency at all.
+ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null
+route add default gw 10.0.2.2 2>/dev/null || ip route add default via 10.0.2.2 2>/dev/null
 # The enginehelper input route (the product's host->guest input path):
 # connect back through the engine's mini-NAT to 10.0.2.2 (QEMU user-mode
 # semantics; the NAT maps it to the host's localhost listener) and inject
 # absolute-coordinate touch + key events into uinput devices. Detached so
 # it survives this script; its output lands on the serial console as
-# connect/creation evidence. If it dies (host not up yet), a later boot
-# or a relaunch reconnects - events sent before the connect are queued
-# host-side, not lost.
+# connect/creation evidence. The helper retries the connect itself
+# (2s x 60), and events sent before it connects are queued host-side.
 if [ -x /system/bin/enginehelper ]; then
   (setsid /system/bin/enginehelper 10.0.2.2 55551 >/dev/ttyS0 2>&1 &)
 fi
