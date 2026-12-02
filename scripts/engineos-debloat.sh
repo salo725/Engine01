@@ -86,24 +86,20 @@ svc power stayon true
 # PS/2 mouse + keyboard drivers: android-x86 builds psmouse as a module and
 # Android has no modprobe helper, so the serio layer cannot load it when
 # the engine's AUX port registers (run 46714708128: CONFIG_MOUSE_PS2=m).
-# atkbd may be modular too - load both, and the serio layer binds them to
-# the engine's i8042 ports (run 46722769024: KBD port registered but no
-# input devices; psmouse loaded via this loop, 0 users).
-# uinput: the enginehelper input route creates its virtual touchscreen
-# and keyboard through /dev/uinput; the module load must precede the
-# helper start below.
-# virtio_net: android-x86 builds it modular (run 46903569479: three
-# virtio-pci devices probe but only virtio_blk binds - no netdevice,
-# the helper's connect got 'Network is unreachable' through its whole
-# 120s retry window, and the framework's EthernetService never DHCP'd).
+# Kernel modules: android-x86 ships them in the versioned directory
+# /system/lib/modules/4.19.110-android-x86_64-g066cc1d/kernel/... (run
+# 46907988068: `ls /system/lib/modules` prints exactly that one entry -
+# the first loops' flat paths never reached the tree, so virtio_net
+# never loaded and eth0 never existed). Find-based loading is
+# layout-proof:
+#   psmouse/atkbd: the serio drivers for the engine's i8042 ports
+#   uinput: the enginehelper input route's virtual devices (built-in on
+#     this kernel - /dev/uinput exists - the find simply no-ops)
+#   virtio_net: the engine's virtio-net NIC (CONFIG_VIRTIO_NET=m,
+#     confirmed from /proc/config.gz in the same run)
 for KO in psmouse atkbd uinput virtio_net; do
-  for MOD in /system/lib/modules/$KO.ko \
-             /lib/modules/*/kernel/drivers/input/mouse/$KO.ko \
-             /lib/modules/*/kernel/drivers/input/keyboard/$KO.ko \
-             /lib/modules/*/kernel/drivers/net/$KO.ko \
-             /lib/modules/*/$KO.ko; do
-    [ -f "$MOD" ] && insmod "$MOD" 2>/dev/null && break
-  done
+  MOD=$(find /system/lib/modules -name "$KO.ko" 2>/dev/null | head -1)
+  [ -n "$MOD" ] && insmod "$MOD" 2>/dev/null
 done
 # Bind the drivers to the engine's i8042 ports (run 46733568798: both ports
 # register - KBD type 06 = SERIO_8042_XL, AUX type 01 = SERIO_8042 - and
