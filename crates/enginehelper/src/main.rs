@@ -250,13 +250,30 @@ fn main() {
     let port: u16 = args.get(2).and_then(|p| p.parse().ok()).unwrap_or(55551);
 
     println!("enginehelper: connecting to {host}:{port}");
-    let mut stream = match TcpStream::connect((host.as_str(), port)) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("enginehelper: connect failed: {e}");
-            std::process::exit(1);
+    // The first-boot script starts us at sys.boot_completed, but the
+    // guest's network (DHCP over the engine's mini-NAT) can lag that by
+    // tens of seconds - "Network is unreachable" (run 46900401755).
+    // Retry instead of exiting: the host listener is already bound, so
+    // the connection succeeds as soon as eth0 has a route. Host-side
+    // events queue until then; nothing is lost.
+    let mut stream = None;
+    for _ in 0..60 {
+        match TcpStream::connect((host.as_str(), port)) {
+            Ok(s) => {
+                stream = Some(s);
+                break;
+            }
+            Err(e) => {
+                eprintln!("enginehelper: connect failed: {e}; retry in 2s");
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
         }
+    }
+    let Some(stream) = stream else {
+        eprintln!("enginehelper: no route to {host}:{port} after 120s; giving up");
+        std::process::exit(1)
     };
+    let mut stream = stream;
     let _ = stream.set_nodelay(true);
 
     let touch = match UinputDev::open("Engine01 Touchscreen") {

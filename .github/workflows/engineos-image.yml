@@ -184,10 +184,16 @@ jobs:
           # - absolute coordinates, no pointer state (unlike the PS/2 route,
           # whose chain is bit-perfect but whose sprite the android-x86
           # 9.0-r2 framework never moves). Gate:
-          # ==HELPER-TAP-OPENED-OK== (the '' marker trick: the console
-          # echo of the typed script cannot satisfy expect-typed). The
-          # helper's uinput keyboard then presses BACK (key code 4) and
-          # focus must return to the launcher. Frame dumps t45 (pre-tap
+          # ==HELPER-TAP-OPENED-OK== built from a shell variable ($V) -
+          # the console echo of the typed script shows $V-OPENED-OK and
+          # cannot satisfy expect-typed. (Two earlier gate designs were
+          # broken by echo leaks: run 46795390206's plain marker matched
+          # the echo, and run 46900401755's '' quote trick was collapsed
+          # by the HOST shell's single-quote concatenation before
+          # engine-cli ever saw the text - the guest echo showed the
+          # unquoted marker and falsified a green run.) The helper's
+          # uinput keyboard then presses BACK (key code 4) and focus
+          # must return to the launcher. Frame dumps t45 (pre-tap
           # launcher) / t60 (Gallery open) / t75 (post-BACK launcher)
           # bracket the whole sequence.
           ./target/release/engine-cli boot-test \
@@ -199,13 +205,13 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; sleep 24; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==HELPER-TAP-DID-NOT-OP''EN== || echo ==HELPER-TAP-OP''ENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; sleep 26; V=HELPER-TAP; echo ==Y3==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==$V-DID-NOT-OPEN== || echo ==$V-OPENED-OK==; echo ==Y5==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y6==; sleep 12; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y7==\n' \
             --type-delay 20 \
             --expect-typed "==HELPER-TAP-OPENED-OK==" \
             --nic \
-            --helper "52:tap:372:630;64:key:4" \
+            --helper "56:tap:372:630;68:key:4" \
             --screenshot screenshot/engineos-screen \
-            --linger 85 \
+            --linger 90 \
             --timeout 420 2>&1 | tee boot-output.txt
 
       - name: Upload boot evidence
