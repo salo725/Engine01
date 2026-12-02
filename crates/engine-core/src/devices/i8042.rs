@@ -49,6 +49,13 @@ pub struct I8042 {
     mouse_dy: i32,
     /// Current mouse button state: bit0 left, bit1 right, bit2 middle.
     pub mouse_buttons: u8,
+    /// Button/wheel bits carried by the last SENT packet. Real mice
+    /// emit a packet on every state CHANGE: the release packet (all
+    /// bits clear, no motion) is all-zero but must still go out, or
+    /// the guest never sees the release and the tap never completes
+    /// (discovery run 46790310916: the click on the Gallery icon
+    /// changed nothing on screen).
+    mouse_last_buttons: u8,
     /// The mouse device ID reported to F2 GETID. 0x00 = plain PS/2
     /// mouse; 0x03 = IntelliMouse, the 4-byte wheel packets we emit.
     mouse_id: u8,
@@ -76,6 +83,7 @@ impl I8042 {
             mouse_dx: 0,
             mouse_dy: 0,
             mouse_buttons: 0,
+            mouse_last_buttons: 0,
             mouse_id: 0x00,
             rate_history: [0; 3],
             mouse_rate: 100,
@@ -115,7 +123,17 @@ impl I8042 {
     }
 
     fn flush_mouse(&mut self) {
-        if self.mouse_dx == 0 && self.mouse_dy == 0 && self.mouse_buttons == 0 {
+        // Skip only when NOTHING changed since the last sent packet. The
+        // previous all-zero check swallowed the button-release packet
+        // (no motion, all bits clear): the guest saw the press but
+        // never the release, the tap never completed and no click
+        // ever reached an app (discovery run 46790310916 - the Gallery
+        // click left the screen pixel-identical). Real mice emit a
+        // packet on every state change, button-only included.
+        if self.mouse_dx == 0
+            && self.mouse_dy == 0
+            && (self.mouse_buttons & 0x1f) == self.mouse_last_buttons
+        {
             return;
         }
         let (dx, dy) = (self.mouse_dx, self.mouse_dy);
@@ -135,6 +153,7 @@ impl I8042 {
             _ => 0,
         };
         self.mouse_queue.push(&pkt);
+        self.mouse_last_buttons = self.mouse_buttons & 0x1f;
         self.mouse_dx = 0;
         self.mouse_dy = 0;
         self.update_irq();
@@ -422,6 +441,36 @@ mod tests {
     /// IO-APIC would latch.
     #[derive(Clone, Default)]
     struct IrqRecorder(Arc<StdMutex<Vec<(u32, bool)>>>);
+
+    #[test]
+    fn button_release_emits_its_packet() {
+        // The all-zero flush guard used to swallow the release packet:
+        // the guest saw the press but never the release, so no tap ever
+        // completed and no click reached an app (discovery run
+        // 46790310916 - the Gallery-icon click changed nothing).
+        let mut k = make();
+        fn pop(k: &mut I8042) -> Vec<u8> {
+            let mut v = Vec::new();
+            while k.mouse_queue.has_data() {
+                v.push(k.mouse_queue.pop().unwrap_or(0));
+            }
+            v
+        }
+        // press: one packet, left button bit set
+        k.mouse_event(0, 0, 1);
+        assert_eq!(pop(&mut k), vec![0x09, 0, 0, 0]);
+        // release: the all-zero state change MUST still emit a packet
+        k.mouse_event(0, 0, 0);
+        assert_eq!(pop(&mut k), vec![0x08, 0, 0, 0]);
+        // nothing changed: no packet
+        k.mouse_event(0, 0, 0);
+        assert!(pop(&mut k).is_empty());
+        // wheel up rides the button byte for one packet, then resets
+        k.mouse_event(0, 0, 0x08);
+        assert_eq!(pop(&mut k), vec![0x08, 0, 0, 1]);
+        k.mouse_event(0, 0, 0);
+        assert_eq!(pop(&mut k), vec![0x08, 0, 0, 0]);
+    }
 
     impl IrqRecorder {
         fn ctl(&self) -> IrqCtl {

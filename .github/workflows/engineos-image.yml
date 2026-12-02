@@ -150,21 +150,23 @@ jobs:
           # without a PNP0501 ACPI device, so early printk on the UART is
           # the only guaranteed kernel output. Markers: the kernel banner,
           # the userspace handoff, and the SRC device. The input chain is
-          # proven and archived (run 46777267557: psmouse/atkbd auto-bind
-          # at boot, getevent receives the engine's EV_REL moves), so this
-          # run is the app-open discovery: at t20 the shell waits for the
-          # launcher, dumps the live view tree (uiautomator gives exact
-          # icon bounds + labels - no guest-side coordinates exist yet),
-          # the launcher favorites DB and the package list; at t46-53 the
-          # pointer corner-clamps to (0,0) (six -128 moves; Android clamps
-          # the cursor to the screen - relative moves have no absolute
-          # home), then moves in <=127 chunks (the IntelliMouse packet
-          # is a signed byte per axis) to a best-guess icon and clicks.
-          # The XML in the log gives the true icon coordinates for the
-          # proof run. 15 s framebuffer dumps bracket the click.
-          # NOTE: no ENGINE01_DEBUG_EXITS - the exit-spam (2 MiB in ~10 s)
-          # filled the live-log cap in run 46699803316. The heartbeats
-          # ("linger t=Ns", every 5 s) make any hang visible live instead.
+          # proven (run 46777267557) and the launcher layout is mapped
+          # (discovery run 46790310916: uiautomator gave the live view
+          # tree - Gallery icon at [269,564][476,696], center (372,630) -
+          # but the click changed nothing: mean pixel diff 0.05 across
+          # t45..t105, because flush_mouse swallowed the all-zero button
+          # RELEASE packet, so the tap never completed; fixed with a
+          # last-sent-state check + regression test). This run is the
+          # app-open proof: the pointer corner-clamps to (0,0) (six -128
+          # moves; Android clamps the cursor to the screen), walks in
+          # <=127 chunks (the IntelliMouse packet is a signed byte per
+          # axis) to the Gallery icon and clicks. A background getevent
+          # captures the BTN_LEFT press/release packets; the typed
+          # script then cats the event log, checks the window focus
+          # left the launcher (==APP-OPEN-OK== gates the run green),
+          # the resumed activity, and presses BACK - the app must close
+          # and return focus to the launcher. 15 s framebuffer dumps
+          # bracket the click (t45: cursor on the icon, t60: app open).
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
             --initrd engineos-9.0-r2-gaming/ramdisk.img \
@@ -174,10 +176,10 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'echo ==Y1==; sleep 16; echo ==Y2==; dumpsys window windows 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp"; echo ==Y3==; uiautomator dump /data/local/tmp/ui.xml 2>&1; cat /data/local/tmp/ui.xml 2>/dev/null; echo; echo ==Y4==; sqlite3 /data/data/com.android.launcher3/databases/launcher.db "select _id,title,container,screen,cellX,cellY,spanX,spanY,intent from favorites;" 2>/dev/null; echo ==Y5==; pm list packages -3; echo; pm list packages -s | grep -iE "settings|camera|gallery|files|launcher|provider|documents" ; echo ==Y6==\n' \
+            --type 'echo ==Y1==; sleep 16; echo ==Y2==; getevent > /data/local/tmp/ev.log 2>&1 & sleep 45; echo ==Y3==; cat /data/local/tmp/ev.log; echo ==Y4==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y5==; dumpsys window windows 2>/dev/null | grep mCurrentFocus | grep -q launcher3 && echo ==APP-OPEN-FAILED== || echo ==APP-OPEN-OK==; echo ==Y6==; dumpsys activity activities 2>/dev/null | grep mResumedActivity; echo ==Y7==; input keyevent 4; sleep 4; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Y8==\n' \
             --type-delay 20 \
-            --expect-typed "==Y6==" \
-            --pointer "46:move:-128:-128;46:move:-128:-128;47:move:-128:-128;47:move:-128:-128;48:move:-128:-128;48:move:-128:-128;49:move:127:127;50:move:127:127;51:move:127:127;52:move:7:127;53:move:0:112;55:click" \
+            --expect-typed "==APP-OPEN-OK==" \
+            --pointer "38:move:-128:-128;38:move:-128:-128;39:move:-128:-128;39:move:-128:-128;40:move:-128:-128;40:move:-128:-128;41:move:127:127;41:move:127:127;42:move:118:127;42:move:0:127;43:move:0:122;46:click" \
             --screenshot screenshot/engineos-screen \
             --linger 105 \
             --timeout 420 2>&1 | tee boot-output.txt
