@@ -2,12 +2,10 @@ name: Guest files
 
 # Read-only file dumps from the Android-x86 base ISO and the shipped
 # EngineOS bundle - no VM boot. Used to read the scripts the ramdisk
-# `init` sources (mount_data and friends live in the ISO's
-# android-9.0-r2/scripts, which the bundle's boot disk does not carry:
-# CI run 47170896440 showed /data is a tmpfs and files do not survive a
-# reboot) and the strings of the sensor HAL (sensors.kbd.so, the only
-# accelerometer the guest has - the "shake" and "rotate" features must
-# drive it). Dispatch by hand.
+# `init` sources (mount_data and friends: CI run 47170896440 showed /data
+# is a tmpfs and files do not survive a reboot) and the strings of the
+# sensor HAL (sensors.kbd.so, the only accelerometer the guest has - the
+# "shake" and "rotate" features must drive it). Dispatch by hand.
 
 on:
   workflow_dispatch:
@@ -50,48 +48,62 @@ jobs:
           fi
           echo "e9ba997cede7bf3514d2ba3e624ff767  android-x86_64-9.0-r2.iso" | md5sum -c -
 
-      - name: Dump the ISO's boot scripts
+      - name: Dump the ISO layout and the boot scripts inside its ramdisks
         run: |
           mkdir -p work/iso
-          7z l android-x86_64-9.0-r2.iso | head -60
           7z x -y -owork/iso android-x86_64-9.0-r2.iso >/dev/null
-          find work/iso -maxdepth 4 \( -name "*.sh" -o -path "*scripts*" \) | head -40
-          for f in $(find work/iso -maxdepth 4 -path "*scripts*" -type f | sort); do
-            echo "=================== $f"
-            cat "$f"
+          echo "=================== ISO tree (depth 2, no TRANS.TBL)"
+          find work/iso -maxdepth 2 -not -name TRANS.TBL | sort
+          for rd in initrd.img ramdisk.img; do
+            f=work/iso/android-9.0-r2/$rd
+            [ -f "$f" ] || f=$(find work/iso -maxdepth 3 -name "$rd" | head -1)
+            echo "=================== ISO $rd ($f) - cpio listing"
+            mkdir -p work/iso-rd/$rd && (cd work/iso-rd/$rd && gzip -dc "/$GITHUB_WORKSPACE/$f" | cpio -idm --quiet) || true
+            (cd work/iso-rd/$rd && find . -maxdepth 2 | sort | head -80)
+            for s in $(cd work/iso-rd/$rd && find . -maxdepth 2 -path "*scripts*" -type f | sort); do
+              echo "=================== ISO $rd : $s"
+              cat "work/iso-rd/$rd/$s"
+            done
           done
-          echo "=================== fs.conf"
-          cat $(find work/iso -maxdepth 3 -name fs.conf) 2>/dev/null || echo "(no fs.conf)"
 
-      - name: Dump files from the shipped system image
+      - name: Dump files from the shipped bundle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "${{ github.event.inputs.release || 'v0.1.0' }}" \
             -p "engineos-9.0-r2-gaming.tar.gz"
-          tar -xzf engineos-9.0-r2-gaming.tar.gz engineos-9.0-r2-gaming/disk.img
-          IMG=engineos-9.0-r2-gaming/disk.img
-          for f in /init.android_x86_64.rc /build.prop; do
-            echo "=================== $f"
-            debugfs -R "cat $f" "$IMG" 2>/dev/null
+          tar -xzf engineos-9.0-r2-gaming.tar.gz engineos-9.0-r2-gaming/disk.img engineos-9.0-r2-gaming/ramdisk.img
+          B=engineos-9.0-r2-gaming
+          echo "=================== bundle ramdisk.img - cpio listing"
+          mkdir -p work/bundle-rd && (cd work/bundle-rd && gzip -dc ../../$B/ramdisk.img | cpio -idm --quiet) || true
+          (cd work/bundle-rd && find . -maxdepth 2 | sort | head -80)
+          for s in $(cd work/bundle-rd && find . -maxdepth 2 -path "*scripts*" -type f | sort); do
+            echo "=================== bundle ramdisk : $s"
+            cat "work/bundle-rd/$s"
           done
-          echo "=================== /init.rc (data / tmpfs lines)"
-          debugfs -R "cat /init.rc" "$IMG" 2>/dev/null | grep -n -iE "/data|tmpfs|mount_all"
-          echo "=================== /vendor/lib64/hw"
-          debugfs -R "ls -l /vendor/lib64/hw" "$IMG" 2>/dev/null
-          echo "=================== /vendor/etc/init"
-          debugfs -R "ls -l /vendor/etc/init" "$IMG" 2>/dev/null
-          echo "=================== sensors.kbd.so strings"
-          debugfs -R "dump /vendor/lib64/hw/sensors.kbd.so /tmp/kbd.so" "$IMG" 2>/dev/null
-          ls -la /tmp/kbd.so
-          strings -n 4 /tmp/kbd.so | head -260
-          echo "=================== /system/etc/init (rc files mentioning sensors or hw.)"
-          for f in $(debugfs -R "ls /system/etc/init" "$IMG" 2>/dev/null | tr ' ' '\n' | grep -v '^$'); do
-            if debugfs -R "cat /system/etc/init/$f" "$IMG" 2>/dev/null | grep -qiE "sensors|hw\.|input"; then
-              echo "--- /system/etc/init/$f"
-              debugfs -R "cat /system/etc/init/$f" "$IMG" 2>/dev/null | head -60
-            fi
+
+          echo "=================== disk.img: mount"
+          mkdir -p /mnt/disk
+          sudo mount -o loop,ro "$B/disk.img" /mnt/disk
+          ls -la /mnt/disk /mnt/disk/android-9.0-r2
+          for f in /init.android_x86_64.rc /init.rc; do
+            echo "=================== disk: $f"
+            sudo cat "$f"
           done
+          echo "=================== disk: hw dirs"
+          sudo ls -la /mnt/disk/vendor/lib64/hw /mnt/disk/system/lib64/hw 2>&1
+          echo "=================== disk: sensor modules"
+          sudo find /mnt/disk -name "sensors*" -o -name "*.kl" -o -name "fstab*" -o -name "ueventd*" | sort
+          echo "=================== disk: sensors.kbd.so strings"
+          so=$(sudo find /mnt/disk -name "sensors.kbd.so" | head -1)
+          echo "so=$so"
+          sudo strings -n 4 "$so" | head -300
+          echo "=================== disk: init rc files mentioning sensors"
+          for f in $(sudo grep -l -iE "sensors" /mnt/disk/system/etc/init/* /mnt/disk/init*.rc /mnt/disk/vendor/etc/init/* 2>/dev/null); do
+            echo "--- $f"
+            sudo grep -n -iE -B3 -A3 "sensors" "$f"
+          done
+          sudo umount /mnt/disk
 
       - name: Upload dumps
         if: always()
@@ -99,5 +111,6 @@ jobs:
         with:
           name: guest-files
           path: |
-            /tmp/kbd.so
+            work/iso-rd
+            work/bundle-rd
           if-no-files-found: warn
