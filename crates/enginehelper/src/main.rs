@@ -2,31 +2,26 @@
 //!
 //! Android-side input injector for Engine01, built with the Android NDK
 //! (x86_64). It runs inside the guest, connects to the host over the
-//! mini-NAT (10.0.2.2:55551), and injects every received event into the
-//! kernel through **uinput** virtual devices - a multitouch touchscreen
-//! and an evdev keyboard. One socket read per event: no shells, no
-//! per-event processes, game-grade latency.
+//! serial UART (COM2 in the engine's device model) or the mini-NAT, and
+//! injects every received event into the kernel through **uinput** virtual
+//! devices: a 10-slot multitouch touchscreen and a full evdev keyboard.
 //!
-//! Requires root (`adb root` on the EngineOS build runs adbd as root):
-//!
-//! ```sh
-//! adb root
-//! adb push enginehelper /data/local/tmp/enginehelper
-//! adb shell chmod +x /data/local/tmp/enginehelper
-//! adb shell /data/local/tmp/enginehelper 10.0.2.2 55551 &
-//! ```
-//!
-//! Wire protocol (little-endian): a 16-byte hello (magic "E01H", version
+//! Wire protocol (little-endian): an 8-byte hello (magic "E01H", version
 //! 1), then 16-byte events `{kind u32, a u32, b u32, c u32}`:
 //!
 //! | kind | meaning | fields |
 //! |------|---------|--------|
-//! | 1 | touch down | x=a, y=b |
-//! | 2 | touch move | x=a, y=b |
-//! | 3 | touch up | - |
-//! | 4 | key | code=a, down=b |
+//! | 1 / 2 / 3 | touch down / move / up on slot 0 | x=a, y=b |
+//! | 4 | key | code=a (evdev), down=b |
 //! | 5 | ping | value=a (replies kind 6) |
 //! | 6 | pong (helper -> host) | value=a |
+//! | 7 / 8 / 9 | touch down / move / up on slot c | x=a, y=b |
+//! | 10 | shake | count=a (best effort, see `main`) |
+//! | 11 | rotate | a=1 portrait, a=0 landscape |
+//! | 12 | accelerometer | x=a, y=b, z=c (mg) |
+//!
+//! The protocol version stays 1: the host only ever spoke kinds 1-5 before,
+//! and those keep their meaning.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -41,6 +36,15 @@ const EV_TOUCH_UP: u32 = 3;
 const EV_KEY_EVENT: u32 = 4;
 const EV_PING: u32 = 5;
 const EV_PONG: u32 = 6;
+const EV_TOUCH_DOWN_SLOT: u32 = 7;
+const EV_TOUCH_MOVE_SLOT: u32 = 8;
+const EV_TOUCH_UP_SLOT: u32 = 9;
+const EV_SHAKE: u32 = 10;
+const EV_ROTATE: u32 = 11;
+const EV_ACCEL: u32 = 12;
+
+/// Multitouch slots: 0 pointer, 1 joystick, 2 look drag, 3.. mapped keys.
+const SLOTS: usize = 10;
 
 // evdev constants
 const EV_SYN_CODE: u16 = 0x00;
@@ -55,15 +59,13 @@ const BTN_TOUCH: u16 = 0x14a;
 const ABS_X: u16 = 0x00;
 const ABS_Y: u16 = 0x01;
 const BTN_TOOL_FINGER: u16 = 0x145;
+/// Highest evdev key code (KEY_MAX).
+const KEY_MAX: u16 = 0x2ff;
 
 // uinput ioctls (Linux uapi). Request numbers follow asm-generic/ioctl.h:
 // _IOC_WRITE = 1 (the _IOW direction - the UI_SET_* family), _IOC_READ =
-// 2 (_IOR), _IOC_NONE = 0 (_IO). The SET family with direction 2 (run
-// 46921623419: 'uinput ioctl failed (errno 22)') is an unrecognized
-// request number - EINVAL before any device setup happens. The request
-// type also differs by libc: glibc's ioctl takes c_ulong, bionic's
-// (Android) takes c_int - alias it per target so the same source
-// cross-builds (the bit patterns are identical either way).
+// 2 (_IOR), _IOC_NONE = 0 (_IO). bionic's ioctl takes c_int, glibc's a
+// c_ulong - alias it per target so the same source cross-builds.
 #[cfg(target_os = "android")]
 type IoctlReq = libc::c_int;
 #[cfg(not(target_os = "android"))]
@@ -108,9 +110,16 @@ struct UinputDev {
     fd: i32,
 }
 
+/// Device flavour: which event classes and codes it declares.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Touch,
+    Keyboard,
+}
+
 #[cfg(unix)]
 impl UinputDev {
-    fn open(name: &str) -> Result<UinputDev, String> {
+    fn open(name: &str, kind: Kind) -> Result<UinputDev, String> {
         let fd = unsafe {
             libc::open(
                 c"/dev/uinput".as_ptr() as *const libc::c_char,
@@ -133,26 +142,37 @@ impl UinputDev {
             }
         };
         set(UI_SET_EVBIT, EV_KEY_CODE as i32)?;
-        set(UI_SET_EVBIT, EV_ABS_CODE as i32)?;
         set(UI_SET_EVBIT, EV_SYN_CODE as i32)?;
-        set(UI_SET_KEYBIT, BTN_TOUCH as i32)?;
-        set(UI_SET_KEYBIT, BTN_TOOL_FINGER as i32)?;
-        set(UI_SET_ABSBIT, ABS_MT_SLOT as i32)?;
-        set(UI_SET_ABSBIT, ABS_MT_TRACKING_ID as i32)?;
-        set(UI_SET_ABSBIT, ABS_MT_POSITION_X as i32)?;
-        set(UI_SET_ABSBIT, ABS_MT_POSITION_Y as i32)?;
-        set(UI_SET_ABSBIT, ABS_X as i32)?;
-        set(UI_SET_ABSBIT, ABS_Y as i32)?;
+        match kind {
+            Kind::Touch => {
+                set(UI_SET_EVBIT, EV_ABS_CODE as i32)?;
+                set(UI_SET_KEYBIT, BTN_TOUCH as i32)?;
+                set(UI_SET_KEYBIT, BTN_TOOL_FINGER as i32)?;
+                for code in [ABS_MT_SLOT, ABS_MT_TRACKING_ID, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_X, ABS_Y] {
+                    set(UI_SET_ABSBIT, code as i32)?;
+                }
+            }
+            // A real keyboard: every evdev key code must be declared, or
+            // the kernel drops the EV_KEY events for it (that is why the
+            // first build's "keyboard" never delivered a single key).
+            Kind::Keyboard => {
+                for code in 1..=KEY_MAX as i32 {
+                    set(UI_SET_KEYBIT, code)?;
+                }
+            }
+        }
 
         let mut udev = UinputUserDev::zeroed(name);
         udev.id_bustype = 0x06; // virtual bus
         udev.id_vendor = 0xE001;
-        udev.id_product = 0x0110;
+        udev.id_product = if kind == Kind::Touch { 0x0110 } else { 0x0111 };
         udev.id_version = 1;
-        // absinfo arrays are indexed by absolute code
-        for code in [ABS_X, ABS_Y, ABS_MT_POSITION_X, ABS_MT_POSITION_Y] {
-            udev.absmax[code as usize] = 32767;
-            udev.absmin[code as usize] = 0;
+        if kind == Kind::Touch {
+            // absinfo arrays are indexed by absolute code
+            for code in [ABS_X, ABS_Y, ABS_MT_POSITION_X, ABS_MT_POSITION_Y] {
+                udev.absmax[code as usize] = 32767;
+                udev.absmin[code as usize] = 0;
+            }
         }
         let w = unsafe {
             libc::write(
@@ -180,7 +200,7 @@ impl UinputDev {
         Ok(dev)
     }
 
-    /// Emit one input event (protocol B multitouch for the touch device).
+    /// Emit one input event.
     fn emit(&self, typ: u16, code: u16, value: i32) {
         #[repr(C)]
         struct InputEvent {
@@ -230,21 +250,6 @@ impl UinputDev {
         self.emit(EV_SYN_CODE, SYN_REPORT, 0);
     }
 
-    /// Touch sequence helpers (single slot, protocol B).
-    fn touch(&self, tracking_id: i32, x: i32, y: i32, touch: bool) {
-        self.emit(EV_ABS_CODE, ABS_MT_SLOT, 0);
-        self.emit(EV_ABS_CODE, ABS_MT_TRACKING_ID, tracking_id);
-        if tracking_id >= 0 {
-            self.emit(EV_ABS_CODE, ABS_MT_POSITION_X, x);
-            self.emit(EV_ABS_CODE, ABS_MT_POSITION_Y, y);
-            self.emit(EV_ABS_CODE, ABS_X, x);
-            self.emit(EV_ABS_CODE, ABS_Y, y);
-        }
-        self.emit(EV_KEY_CODE, BTN_TOOL_FINGER, if touch { 1 } else { 0 });
-        self.emit(EV_KEY_CODE, BTN_TOUCH, if touch { 1 } else { 0 });
-        self.sync();
-    }
-
     /// Key event.
     fn key(&self, code: u16, down: bool) {
         self.emit(EV_KEY_CODE, code, if down { 1 } else { 0 });
@@ -256,6 +261,62 @@ impl UinputDev {
 impl Drop for UinputDev {
     fn drop(&mut self) {
         unsafe { libc::close(self.fd) };
+    }
+}
+
+/// Protocol-B multitouch state for the touchscreen: one tracking id per
+/// slot, BTN_TOUCH high while at least one slot is down.
+struct TouchState {
+    active: [bool; SLOTS],
+    next_id: i32,
+}
+
+impl TouchState {
+    fn new() -> TouchState {
+        TouchState {
+            active: [false; SLOTS],
+            next_id: 1,
+        }
+    }
+
+    fn down(&mut self, dev: &UinputDev, slot: usize, x: u32, y: u32) {
+        if slot >= SLOTS {
+            return;
+        }
+        let id = self.next_id;
+        self.next_id = self.next_id.wrapping_add(1).max(1);
+        dev.emit(EV_ABS_CODE, ABS_MT_SLOT, slot as i32);
+        dev.emit(EV_ABS_CODE, ABS_MT_TRACKING_ID, id);
+        dev.emit(EV_ABS_CODE, ABS_MT_POSITION_X, x as i32);
+        dev.emit(EV_ABS_CODE, ABS_MT_POSITION_Y, y as i32);
+        self.active[slot] = true;
+        dev.emit(EV_KEY_CODE, BTN_TOOL_FINGER, 1);
+        dev.emit(EV_KEY_CODE, BTN_TOUCH, 1);
+        dev.sync();
+    }
+
+    fn r#move(&self, dev: &UinputDev, slot: usize, x: u32, y: u32) {
+        if slot >= SLOTS || !self.active[slot] {
+            return;
+        }
+        dev.emit(EV_ABS_CODE, ABS_MT_SLOT, slot as i32);
+        dev.emit(EV_ABS_CODE, ABS_MT_POSITION_X, x as i32);
+        dev.emit(EV_ABS_CODE, ABS_MT_POSITION_Y, y as i32);
+        dev.sync();
+    }
+
+    fn up(&mut self, dev: &UinputDev, slot: usize) {
+        if slot >= SLOTS || !self.active[slot] {
+            return;
+        }
+        self.active[slot] = false;
+        dev.emit(EV_ABS_CODE, ABS_MT_SLOT, slot as i32);
+        dev.emit(EV_ABS_CODE, ABS_MT_TRACKING_ID, -1);
+        if !self.active.iter().any(|a| *a) {
+            dev.emit(EV_KEY_CODE, BTN_TOOL_FINGER, 0);
+            dev.emit(EV_KEY_CODE, BTN_TOUCH, 0);
+        }
+        dev.sync();
     }
 }
 
@@ -352,6 +413,24 @@ fn open_serial(dev: &str) -> Result<i32, String> {
     Ok(fd)
 }
 
+/// Force the framework orientation (auto-rotate off, user_rotation set).
+/// Runs in a child process: `settings` starts a Java runtime (~1 s), and
+/// the event loop must never block behind it.
+fn rotate(portrait: bool) {
+    let script = format!(
+        "settings put system accelerometer_rotation 0; settings put system user_rotation {}",
+        if portrait { 1 } else { 0 }
+    );
+    let _ = std::thread::spawn(move || {
+        let _ = std::process::Command::new("/system/bin/sh")
+            .arg("-c")
+            .arg(&script)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    });
+}
+
 #[cfg(unix)]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -404,14 +483,14 @@ fn main() {
         }
     };
 
-    let touch = match UinputDev::open("Engine01 Touchscreen") {
+    let touch = match UinputDev::open("Engine01 Touchscreen", Kind::Touch) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("enginehelper: {e}");
             std::process::exit(2);
         }
     };
-    let keybd = match UinputDev::open("Engine01 Keyboard") {
+    let keybd = match UinputDev::open("Engine01 Keyboard", Kind::Keyboard) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("enginehelper: {e}");
@@ -428,7 +507,7 @@ fn main() {
         std::process::exit(3);
     }
 
-    let mut tracking: i32 = -1;
+    let mut touch_state = TouchState::new();
     let mut event = [0u8; 16];
     loop {
         if chan.read_exact(&mut event).is_err() {
@@ -438,22 +517,14 @@ fn main() {
         let kind = u32::from_le_bytes(event[0..4].try_into().unwrap());
         let a = u32::from_le_bytes(event[4..8].try_into().unwrap());
         let b = u32::from_le_bytes(event[8..12].try_into().unwrap());
-        let _c = u32::from_le_bytes(event[12..16].try_into().unwrap());
-        // one line per event: the transport proof lives on the console
-        println!("enginehelper: event kind={kind} a={a} b={b}");
+        let c = u32::from_le_bytes(event[12..16].try_into().unwrap());
         match kind {
-            EV_TOUCH_DOWN => {
-                tracking += 1;
-                touch.touch(tracking, a as i32, b as i32, true);
-            }
-            EV_TOUCH_MOVE => {
-                if tracking >= 0 {
-                    touch.touch(tracking, a as i32, b as i32, true);
-                }
-            }
-            EV_TOUCH_UP => {
-                touch.touch(-1, 0, 0, false);
-            }
+            EV_TOUCH_DOWN => touch_state.down(&touch, 0, a, b),
+            EV_TOUCH_MOVE => touch_state.r#move(&touch, 0, a, b),
+            EV_TOUCH_UP => touch_state.up(&touch, 0),
+            EV_TOUCH_DOWN_SLOT => touch_state.down(&touch, c as usize, a, b),
+            EV_TOUCH_MOVE_SLOT => touch_state.r#move(&touch, c as usize, a, b),
+            EV_TOUCH_UP_SLOT => touch_state.up(&touch, c as usize),
             EV_KEY_EVENT => keybd.key(a as u16, b != 0),
             EV_PING => {
                 let mut pong = [0u8; 16];
@@ -461,6 +532,13 @@ fn main() {
                 pong[4..8].copy_from_slice(&a.to_le_bytes());
                 let _ = chan.write_all(&pong);
             }
+            // No accelerometer exists in this guest (its only sensor HAL
+            // is "Kbd Orientation Sensor", a keyboard-driven orientation
+            // fake), so a shake cannot be delivered to apps; the host
+            // reports that instead of pretending.
+            EV_SHAKE => eprintln!("enginehelper: shake requested (a={a}) - no accelerometer in guest"),
+            EV_ROTATE => rotate(a != 0),
+            EV_ACCEL => eprintln!("enginehelper: accel event ignored - no accelerometer in guest"),
             _ => {}
         }
     }

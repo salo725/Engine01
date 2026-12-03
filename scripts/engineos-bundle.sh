@@ -33,7 +33,11 @@ mkdir -p "$WORK/diskroot/data"
 # reserve, no journal. `du -sk` counts KB; blocks are 4 KiB.
 SIZE_KB=$(du -sk "$WORK/diskroot" | awk '{print int($1 * 115 / 100) + 262144}')
 BLOCKS=$(( SIZE_KB / 4 ))
-mkfs.ext4 -q -F -L EngineOS -b 4096 -m 0 -O ^has_journal "$OUT/disk.img" "$BLOCKS"
+# ^orphan_file,^metadata_csum_seed: the guest kernel is 4.19 and refuses
+# filesystems carrying the features a modern mke2fs (1.47+) turns on by
+# default. The boot disk only mounts read-only (the kernel tolerates
+# unknown features there), but the data disk must mount read-write.
+mkfs.ext4 -q -F -L EngineOS -b 4096 -m 0 -O ^has_journal,^orphan_file,^metadata_csum_seed "$OUT/disk.img" "$BLOCKS"
 MNT=$(mktemp -d)
 sudo mount -o loop "$OUT/disk.img" "$MNT"
 sudo cp -a "$WORK/diskroot/." "$MNT/"
@@ -68,9 +72,15 @@ if gzip -t "$RD" 2>/dev/null; then
   fi
 fi
 
-# data template: small empty ext4
+# data template: small empty ext4, grown by the guest on first boot.
+# Feature set as the boot disk above. This is the fix for "nothing
+# persists": with mke2fs 1.47.2 defaults (orphan_file, metadata_csum_seed)
+# the guest's `mount /dev/block/vdb data` failed with EINVAL, the ramdisk
+# init left /data alone, Android ran on a tmpfs and every installed app
+# and save was gone after a reboot (CI runs 47169100866 / 47170896440).
 dd if=/dev/zero of="$OUT/data-template.img" bs=1M count=256 status=none
-mkfs.ext4 -q -F -L EngineData "$OUT/data-template.img"
+mkfs.ext4 -q -F -L EngineData -O ^orphan_file,^metadata_csum_seed "$OUT/data-template.img"
+dumpe2fs -h "$OUT/data-template.img" 2>/dev/null | grep "Filesystem features"
 
 echo "== Manifest =="
 KERN_SHA=$(sha256sum "$OUT/kernel" | awk '{print $1}')
