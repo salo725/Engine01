@@ -58,9 +58,18 @@ jobs:
           sudo chmod 666 /dev/kvm || true
           set -o pipefail
           mkdir -p screenshot
-          # The typed script runs in the guest's root console shell. Its
-          # output is the console log below (==P1== .. ==P13== blocks).
-          # Gate: ==PROBE-DONE== is printed from $V so the console echo of
+          # Probe 2 (probe 1 - run 47166510837 - settled the key layout:
+          # BACK 158, HOME 172, APP_SWITCH 580, VOLUME_UP/DOWN/MUTE
+          # 115/114/113, MENU 139). Open questions this run answers:
+          # - Q1/Q2: why `df /data` reported a tmpfs in probe 1 - is the
+          #   persistent data disk mounted at /data at all?
+          # - Q3: what the active sensor HAL (sensors.kbd.so, the "Kbd
+          #   Orientation Sensor") reads, i.e. how a host can drive it for
+          #   shake and rotate.
+          # - Q4/Q6/Q7: HOME / APP_SWITCH / VOLUME_UP through the guest's
+          #   uinput keyboard move focus and change the volume.
+          # - Q5: does user_rotation rotate a rotatable app (Settings)?
+          # The gate ==P2-DONE== is printed from $V so the console echo of
           # the typed command line cannot satisfy expect-typed.
           ./target/release/engine-cli boot-test \
             --kernel engineos-9.0-r2-gaming/kernel \
@@ -71,13 +80,34 @@ jobs:
             --expect "Linux version" \
             --expect "Run /init as init process" \
             --expect "found at /dev/vda" \
-            --type 'V=PROBE; echo ==P1-generic-kl==; cat /system/usr/keylayout/Generic.kl; echo ==P2-keylayouts==; ls /system/usr/keylayout /vendor/usr/keylayout 2>/dev/null; echo ==P3-sensor-hal==; ls /system/lib/hw/ | grep -i sensor; ls /vendor/lib/hw 2>/dev/null | grep -i sensor; ls /system/lib64/hw 2>/dev/null | grep -i sensor; ls /vendor/lib64/hw 2>/dev/null | grep -i sensor; echo ==P4-sensor-hidl==; ls /system/lib/ | grep -iE "sensors"; ls /system/lib64 2>/dev/null | grep -iE "sensors" | head; ls /system/bin | grep -iE "sensor"; ls /vendor/bin/hw 2>/dev/null | grep -i sensor; ls /system/etc/init | grep -iE "sensor"; ls /vendor/etc/init 2>/dev/null | grep -i sensor; echo ==P5-lshal==; lshal 2>/dev/null | grep -i sensor | head -8; echo ==P6-sensorservice==; dumpsys sensorservice 2>&1 | head -24; echo ==P7-props==; getprop ro.hardware; getprop ro.product.board; getprop ro.product.cpu.abi; getprop ro.product.cpu.abilist; getprop ro.build.version.sdk; echo ==P8-display==; wm size; wm density; settings get system accelerometer_rotation; settings get system user_rotation; dumpsys display 2>/dev/null | grep -iE "mDefaultDisplayDefaultColorMode|rotation|mBaseDisplayInfo" | head -6; echo ==P9-input==; ls /dev/input; cat /proc/bus/input/devices; echo ==P10-data==; df /data | tail -1; ls -la /system/bin/resize2fs 2>&1; blockdev --getsize64 /dev/block/vdb 2>&1; logcat -d 2>/dev/null | grep -i EngineOS | tail -6; echo ==P11-modules==; lsmod | head -24; echo ==P12-init-rc==; ls /system/etc/init | head -40; ls /vendor/etc/init 2>/dev/null | head -40; echo ==P13-focus==; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==P14-rotate==; settings put system accelerometer_rotation 0; settings put system user_rotation 1; sleep 6; dumpsys display 2>/dev/null | grep -iE "mCurrentOrientation|rotation|mDefaultDisplayDefaultColorMode" | head -6; dumpsys window windows 2>/dev/null | grep -iE "mRotation|mCurrentFocus" | head -6; sleep 12; settings put system user_rotation 0; sleep 6; settings get system user_rotation; echo ==$V-DONE==\n' \
+            --type 'V=P2; echo ==Q1-mounts==; cat /proc/cmdline; grep " /data" /proc/mounts; ls /dev/block; blkid /dev/block/vdb 2>&1; df /data | tail -1; getprop | grep -iE "crypto|vold|sensor|hal_sensors" | head -24; echo ==Q2-init==; grep -n -iE " /data|vdb|datadev|DATA|tmpfs" /init 2>/dev/null | head -40; ls -la /init* /fstab* /system/etc/fstab* /vendor/etc/fstab* 2>/dev/null; for f in /fstab.x86 /vendor/etc/fstab.x86 /fstab.android_x86_64 /system/etc/fstab.x86; do if [ -f $f ]; then echo "-- $f"; cat $f; fi; done; echo ==Q3-kbd==; tr -c "[:print:]" "\n" < /system/lib/hw/sensors.kbd.so | grep -E "^.{5,}$" | head -150; echo ==Q4-home==; K=; for d in /sys/class/input/event*; do if grep -q "Engine01 Keyboard" $d/device/name 2>/dev/null; then K=/dev/input/$(basename $d); fi; done; echo kbd=$K; kev() { sendevent $K 1 $1 1; sendevent $K 0 0 0; sendevent $K 1 $1 0; sendevent $K 0 0 0; }; kev 172; sleep 3; dumpsys window windows 2>/dev/null | grep mCurrentFocus; am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 5; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Q5-rotate==; settings put system accelerometer_rotation 0; settings put system user_rotation 1; sleep 5; dumpsys display 2>/dev/null | grep -E "mCurrentOrientation"; dumpsys window windows 2>/dev/null | grep -E "mRotation|mCurrentFocus"; sleep 20; dumpsys window windows 2>/dev/null | grep -E "mRotation|mCurrentFocus"; settings put system user_rotation 0; sleep 2; kev 158; sleep 2; echo ==Q6-recents==; kev 580; sleep 3; dumpsys window windows 2>/dev/null | grep mCurrentFocus; kev 158; sleep 2; dumpsys window windows 2>/dev/null | grep mCurrentFocus; echo ==Q7-volume==; dumpsys audio 2>/dev/null | grep -E "STREAM_MUSIC" | head -2; kev 115; kev 115; sleep 1; dumpsys audio 2>/dev/null | grep -E "STREAM_MUSIC" | head -2; echo ==Q8-persist==; echo "$V-marker" > /data/local/tmp/engine01-probe.txt; sync; cat /data/local/tmp/engine01-probe.txt; ls -la /data/local/tmp/ | head -8; echo ==$V-DONE==\n' \
             --type-delay 20 \
-            --expect-typed "==PROBE-DONE==" \
+            --expect-typed "==P2-DONE==" \
             --nic \
             --screenshot screenshot/probe \
             --linger 80 \
             --timeout 420 2>&1 | tee probe-output.txt
+
+      - name: Boot again on the same data disk (persistence check)
+        # The marker file written in Q8 must still be there after a full
+        # power cycle: user data (installed games, saves) lives on this disk.
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          set -o pipefail
+          ./target/release/engine-cli boot-test \
+            --kernel engineos-9.0-r2-gaming/kernel \
+            --initrd engineos-9.0-r2-gaming/ramdisk.img \
+            --disk engineos-9.0-r2-gaming/disk.img --disk data.img \
+            --mem 2048 --vcpus 2 \
+            --cmdline "earlyprintk=serial,ttyS0,115200" \
+            --expect "Linux version" \
+            --expect "Run /init as init process" \
+            --expect "found at /dev/vda" \
+            --type 'V=BOOT2; if [ -f /data/local/tmp/engine01-probe.txt ]; then if grep -q P2-marker /data/local/tmp/engine01-probe.txt; then echo ==$V-PERSIST-OK==; else echo ==$V-FILE-WRONG==; fi; else echo ==$V-FILE-LOST==; fi; grep " /data" /proc/mounts; df /data | tail -1\n' \
+            --type-delay 20 \
+            --expect-typed "==BOOT2-PERSIST-OK==" \
+            --linger 5 \
+            --timeout 420 2>&1 | tee boot2-output.txt
 
       - name: Upload probe evidence
         if: always()
@@ -86,5 +116,6 @@ jobs:
           name: guest-probe-evidence
           path: |
             probe-output.txt
+            boot2-output.txt
             screenshot/*.ppm
           if-no-files-found: warn
