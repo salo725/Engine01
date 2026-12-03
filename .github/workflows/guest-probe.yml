@@ -14,6 +14,10 @@ on:
         description: "Release tag holding the engineos-9.0-r2-gaming.tar.gz asset"
         required: false
         default: "v0.1.0"
+      image_run:
+        description: "Optional run id of an engineos-image build: its engineos-9.0-r2-gaming artifact is used instead of the release asset"
+        required: false
+        default: ""
 
 concurrency:
   group: guest-probe
@@ -46,8 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ github.event.inputs.release || 'v0.1.0' }}" \
-            -p "engineos-9.0-r2-gaming.tar.gz"
+          if [ -n "${{ github.event.inputs.image_run }}" ]; then
+            gh run download "${{ github.event.inputs.image_run }}" -n engineos-9.0-r2-gaming -D image-artifact
+            mv image-artifact/engineos-9.0-r2-gaming.tar.gz .
+          else
+            gh release download "${{ github.event.inputs.release || 'v0.1.0' }}" \
+              -p "engineos-9.0-r2-gaming.tar.gz"
+          fi
           tar -xzf engineos-9.0-r2-gaming.tar.gz
           (cd engineos-9.0-r2-gaming && sha256sum -c SHA256SUMS)
           cp engineos-9.0-r2-gaming/data-template.img data.img
@@ -103,9 +112,9 @@ jobs:
       - name: Boot again on the same data disk (persistence check)
         # The marker file written in Q8 must still be there after a full
         # power cycle: user data (installed games, saves) lives on this disk.
-        # Known to fail on the v0.1.0 image (/data is a tmpfs there - see
-        # the init script dump above); informational until the image fix.
-        continue-on-error: true
+        # Failed on the v0.1.0 image (/data was a tmpfs: the data template
+        # carried ext4 features the 4.19 guest kernel rejects). A hard
+        # gate since the image fix (commit 6357c65).
         run: |
           sudo chmod 666 /dev/kvm || true
           set -o pipefail
