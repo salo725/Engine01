@@ -1,0 +1,102 @@
+name: Guest files
+
+# Read-only file dumps from the Android-x86 base ISO and the shipped
+# EngineOS bundle - no VM boot. Used to read the scripts the ramdisk
+# `init` sources (mount_data and friends live in the ISO's
+# android-9.0-r2/scripts, which the bundle's boot disk does not carry:
+# CI run 47170896440 showed /data is a tmpfs and files do not survive a
+# reboot) and the strings of the sensor HAL (sensors.kbd.so, the only
+# accelerometer the guest has - the "shake" and "rotate" features must
+# drive it). Dispatch by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release tag holding the engineos-9.0-r2-gaming.tar.gz asset"
+        required: false
+        default: "v0.1.0"
+
+concurrency:
+  group: guest-files
+  cancel-in-progress: true
+
+jobs:
+  dump:
+    name: Dump guest files
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends p7zip-full e2fsprogs cpio
+
+      - name: Cache Android-x86 ISO
+        uses: actions/cache@v4
+        with:
+          path: android-x86_64-9.0-r2.iso
+          key: android-x86-9.0-r2-md5-e9ba997cede7bf3514d2ba3e624ff767
+          fail-on-cache-miss: false
+
+      - name: Download the ISO when the cache is empty
+        run: |
+          if [ ! -f android-x86_64-9.0-r2.iso ]; then
+            wget -q --show-progress \
+              "https://downloads.sourceforge.net/project/android-x86/Release%209.0/android-x86_64-9.0-r2.iso" \
+              -O android-x86_64-9.0-r2.iso
+          fi
+          echo "e9ba997cede7bf3514d2ba3e624ff767  android-x86_64-9.0-r2.iso" | md5sum -c -
+
+      - name: Dump the ISO's boot scripts
+        run: |
+          mkdir -p work/iso
+          7z x -y -owork/iso android-x86_64-9.0-r2.iso "android-9.0-r2/scripts" "android-9.0-r2/fs.conf" "android-9.0-r2/initrd.img" >/dev/null
+          ls -la work/iso/android-9.0-r2/scripts
+          for f in work/iso/android-9.0-r2/scripts/*; do
+            echo "=================== $f"
+            cat "$f"
+          done
+          echo "=================== fs.conf"
+          cat work/iso/android-9.0-r2/fs.conf 2>/dev/null || echo "(no fs.conf)"
+
+      - name: Dump files from the shipped system image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ github.event.inputs.release || 'v0.1.0' }}" \
+            -p "engineos-9.0-r2-gaming.tar.gz"
+          tar -xzf engineos-9.0-r2-gaming.tar.gz engineos-9.0-r2-gaming/disk.img
+          IMG=engineos-9.0-r2-gaming/disk.img
+          for f in /init.android_x86_64.rc /build.prop; do
+            echo "=================== $f"
+            debugfs -R "cat $f" "$IMG" 2>/dev/null
+          done
+          echo "=================== /init.rc (data / tmpfs lines)"
+          debugfs -R "cat /init.rc" "$IMG" 2>/dev/null | grep -n -iE "/data|tmpfs|mount_all"
+          echo "=================== /vendor/lib64/hw"
+          debugfs -R "ls -l /vendor/lib64/hw" "$IMG" 2>/dev/null
+          echo "=================== /vendor/etc/init"
+          debugfs -R "ls -l /vendor/etc/init" "$IMG" 2>/dev/null
+          echo "=================== sensors.kbd.so strings"
+          debugfs -R "dump /vendor/lib64/hw/sensors.kbd.so /tmp/kbd.so" "$IMG" 2>/dev/null
+          ls -la /tmp/kbd.so
+          strings -n 4 /tmp/kbd.so | head -260
+          echo "=================== /system/etc/init (rc files mentioning sensors or hw.)"
+          for f in $(debugfs -R "ls /system/etc/init" "$IMG" 2>/dev/null | tr ' ' '\n' | grep -v '^$'); do
+            if debugfs -R "cat /system/etc/init/$f" "$IMG" 2>/dev/null | grep -qiE "sensors|hw\.|input"; then
+              echo "--- /system/etc/init/$f"
+              debugfs -R "cat /system/etc/init/$f" "$IMG" 2>/dev/null | head -60
+            fi
+          done
+
+      - name: Upload dumps
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-files
+          path: |
+            /tmp/kbd.so
+          if-no-files-found: warn
