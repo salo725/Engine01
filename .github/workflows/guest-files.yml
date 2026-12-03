@@ -92,6 +92,7 @@ jobs:
           sudo mount -o loop,ro "$B/disk.img" /mnt/disk
           ls -la /mnt/disk /mnt/disk/android-9.0-r2
           sudo mount -o loop,ro /mnt/disk/android-9.0-r2/system.img /mnt/system
+          set +e
           echo "=================== system: hw dirs"
           sudo ls -la /mnt/system/vendor/lib64/hw /mnt/system/system/lib64/hw 2>&1
           echo "=================== system: sensor modules, key layouts, fstabs"
@@ -100,6 +101,11 @@ jobs:
           so=$(sudo find /mnt/system -name "sensors.kbd.so" | head -1)
           echo "so=$so"
           sudo strings -n 4 "$so" | head -300
+          sudo cp "$so" /tmp/kbd.so
+          echo "=================== system: key layouts"
+          for f in $(sudo find /mnt/system -name "*.kl" | sort); do echo "--- $f"; sudo grep -n -E "^(key|axis) " "$f" | head -60; done
+          echo "=================== system: sensors.hwc / prop"
+          sudo find /mnt/system -name "sensors.hwc" -o -name "*sensors*.prop" -o -name "hwc" | head
           echo "=================== system: init rc files mentioning sensors"
           for f in $(sudo grep -l -iE "sensors" /mnt/system/system/etc/init/* /mnt/system/init*.rc /mnt/system/vendor/etc/init/* 2>/dev/null); do
             echo "--- $f"
@@ -116,6 +122,5 @@ jobs:
         with:
           name: guest-files
           path: |
-            work/iso-rd
-            work/bundle-rd
+            /tmp/kbd.so
           if-no-files-found: warn
