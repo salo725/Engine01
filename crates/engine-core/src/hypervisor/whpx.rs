@@ -272,7 +272,7 @@ extern "system" {
         exit: *mut WhvExitContext,
         size: u32,
     ) -> Hresult;
-    fn WHvCancelRunVirtualProcessor(partition: Handle, index: u32, flags: u64) -> Hresult;
+    fn WHvCancelRunVirtualProcessor(partition: Handle, index: u32, flags: u32) -> Hresult;
     fn WHvGetVirtualProcessorRegisters(
         partition: Handle,
         index: u32,
@@ -287,6 +287,35 @@ extern "system" {
         count: u32,
         values: *const WhvRegValue,
     ) -> Hresult;
+    fn WHvGetCapability(
+        code: u32,
+        buffer: *mut c_void,
+        buffer_size: u32,
+        written: *mut u32,
+    ) -> Hresult;
+}
+
+/// Whether the Windows hypervisor is running on this host
+/// (`WHvCapabilityCodeHypervisorPresent`). `Err` carries the HRESULT as
+/// `#010x` text when the platform itself cannot be asked.
+pub(crate) fn hypervisor_present() -> std::result::Result<bool, String> {
+    const WHV_CAPABILITY_CODE_HYPERVISOR_PRESENT: u32 = 0;
+    let mut value: u32 = 0;
+    let mut written: u32 = 0;
+    // SAFETY: FFI per WinHvPlatform.h; the buffer is a live u32 of the
+    // documented size (sizeof(BOOL)).
+    let hr = unsafe {
+        WHvGetCapability(
+            WHV_CAPABILITY_CODE_HYPERVISOR_PRESENT,
+            &mut value as *mut u32 as *mut c_void,
+            std::mem::size_of::<u32>() as u32,
+            &mut written,
+        )
+    };
+    if hr < 0 {
+        return Err(format!("{hr:#010x}"));
+    }
+    Ok(value != 0)
 }
 
 fn hres(r: Hresult) -> Result<()> {

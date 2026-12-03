@@ -1,0 +1,72 @@
+name: Windows probe
+
+# Facts about the Windows build on a real Windows host: is a hypervisor
+# available on the runner (WHPX needs the Windows Hypervisor Platform and
+# a virtualization-capable CPU), does `engine-cli doctor` run its hardware
+# smoke test there, and does the desktop app render every screen? The
+# screenshots come back as an artifact for the design review. Dispatch by
+# hand.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Hypervisor, doctor and UI smoke run (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Host virtualization state
+        shell: pwsh
+        run: |
+          Write-Host "== CPU:" (Get-CimInstance Win32_Processor).Name
+          Write-Host "== firmware virtualization enabled:" (Get-CimInstance Win32_Processor).VirtualizationFirmwareEnabled
+          Write-Host "== hypervisor present:" (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
+          bcdedit /enum "{current}" 2>&1 | Select-String -Pattern "hypervisor"
+          Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform | Format-List FeatureName, State
+          Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform | Format-List FeatureName, State
+
+      - name: Build (release, WHPX backend)
+        run: cargo build --release -p engine-cli -p engine-ui --features engine-core/whpx
+
+      - name: doctor - hypervisor probe and hardware smoke test
+        shell: pwsh
+        run: |
+          .\target\release\engine-cli.exe doctor
+          Write-Host "doctor exit code: $LASTEXITCODE"
+
+      - name: Switch the Windows Hypervisor Platform on (effective after a reboot) and probe again
+        shell: pwsh
+        run: |
+          try {
+            Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart -ErrorAction Stop | Format-List
+          } catch { Write-Host "enable failed: $_" }
+          .\target\release\engine-cli.exe doctor
+          Write-Host "doctor exit code after enabling: $LASTEXITCODE"
+
+      - name: UI smoke run - a screenshot of every screen
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $env:ENGINE01_SMOKE_DIR = (Resolve-Path smoke).Path
+          $env:ENGINE01_SCALE = "1"
+          $p = Start-Process -FilePath .\target\release\engine01.exe -PassThru -Wait `
+            -RedirectStandardError smoke\stderr.txt -RedirectStandardOutput smoke\stdout.txt
+          Write-Host "ui exit code: $($p.ExitCode)"
+          Get-ChildItem smoke | Format-Table Name, Length
+
+      - name: Upload probe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-probe-evidence
+          path: smoke/
+          if-no-files-found: warn

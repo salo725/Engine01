@@ -62,7 +62,14 @@ enum Cmd {
         /// Stop after N seconds (0 = forever).
         #[arg(long, default_value_t = 0)]
         timeout: u64,
+        /// Guest screen size, WIDTHxHEIGHT (default 1280x720).
+        #[arg(long)]
+        screen: Option<String>,
     },
+    /// Diagnose this host: which hypervisor backend the build uses, whether
+    /// it is available, how to enable it when it is not, and a hardware
+    /// smoke test that runs a few guest instructions on it.
+    Doctor,
     /// Import an EngineOS bundle (.tar.gz): extract, verify the embedded
     /// SHA256SUMS, and print the manifest. Prints the bundle directory
     /// whose kernel/initrd/disk files `run` and `boot-test` take.
@@ -138,6 +145,9 @@ enum Cmd {
         linger: u64,
         #[arg(long, default_value_t = 300)]
         timeout: u64,
+        /// Guest screen size, WIDTHxHEIGHT (default 1280x720).
+        #[arg(long)]
+        screen: Option<String>,
     },
     /// Show an EngineOS bundle manifest.
     InspectImage {
@@ -146,7 +156,8 @@ enum Cmd {
     },
 }
 
-fn build_cfg(
+/// The VM-defining flags `run` and `boot-test` share.
+struct VmArgs {
     kernel: PathBuf,
     initrd: Option<PathBuf>,
     disks: Vec<PathBuf>,
@@ -154,10 +165,30 @@ fn build_cfg(
     vcpus: u32,
     cmdline: String,
     nic: bool,
-) -> Result<VmConfig, String> {
+    screen: Option<(u32, u32)>,
+}
+
+fn build_cfg(args: VmArgs) -> Result<VmConfig, String> {
+    let VmArgs {
+        kernel,
+        initrd,
+        disks,
+        mem,
+        vcpus,
+        cmdline,
+        nic,
+        screen,
+    } = args;
     if disks.is_empty() {
         return Err("at least one --disk is required".into());
     }
+    let screen = match screen {
+        Some((w, h)) => engine_core::config::ScreenConfig {
+            width: w,
+            height: h,
+        },
+        None => Default::default(),
+    };
     let mut c = VmConfig {
         vcpu_count: vcpus,
         mem_mb: mem,
@@ -168,7 +199,7 @@ fn build_cfg(
         nic_enabled: nic,
         mac: engine_core::consts::DEFAULT_GUEST_MAC,
         port_forwards: Vec::new(),
-        screen: Default::default(),
+        screen,
         ps2_enabled: false,
         // the CLI has no input router of its own: the Machine's helper
         // route is the --helper schedule's target. Serial: the second
@@ -191,6 +222,75 @@ fn build_cfg(
         format!("{base} {cmdline}")
     };
     Ok(c)
+}
+
+/// Parse a WIDTHxHEIGHT screen size.
+fn parse_screen(spec: Option<&str>) -> Result<Option<(u32, u32)>, String> {
+    let Some(s) = spec else {
+        return Ok(None);
+    };
+    let (w, h) = s
+        .split_once(['x', 'X'])
+        .ok_or_else(|| format!("'{}' is not WIDTHxHEIGHT (for example 1280x720)", s))?;
+    let w: u32 = w
+        .trim()
+        .parse()
+        .map_err(|_| format!("bad width in '{}'", s))?;
+    let h: u32 = h
+        .trim()
+        .parse()
+        .map_err(|_| format!("bad height in '{}'", s))?;
+    if !(320..=7680).contains(&w) || !(320..=4320).contains(&h) {
+        return Err(format!("{}x{} is outside the supported range", w, h));
+    }
+    Ok(Some((w, h)))
+}
+
+/// `engine-cli doctor`: the host's virtualization status and a hardware
+/// smoke test. Exit code 0 when the hypervisor is ready and the smoke test
+/// passes, 2 otherwise (the report says which step failed and why).
+fn cmd_doctor() -> i32 {
+    println!("Engine01 doctor");
+    println!(
+        "  platform : {} {}",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    let info = engine_core::hypervisor_info();
+    println!("  backend  : {}", info.backend);
+    println!(
+        "  status   : {}",
+        if info.available {
+            "available"
+        } else {
+            "NOT available"
+        }
+    );
+    println!("  detail   : {}", info.detail);
+    if let Some(hint) = &info.hint {
+        println!("  fix      : {hint}");
+    }
+    println!();
+    println!("Hardware smoke test (a three-instruction guest)");
+    let steps = engine_core::hypervisor_smoke_test();
+    let mut failed = false;
+    for s in &steps {
+        match &s.result {
+            Ok(()) => println!("  [ ok ] {}", s.name),
+            Err(e) => {
+                println!("  [FAIL] {}: {}", s.name, e);
+                failed = true;
+            }
+        }
+    }
+    println!();
+    if info.available && !failed {
+        println!("Result: the hypervisor is ready - the emulator can boot EngineOS on this host.");
+        0
+    } else {
+        println!("Result: the emulator cannot run virtual machines on this host until the fix above is applied.");
+        2
+    }
 }
 
 /// `engine-cli import`: extract a bundle archive, verify it, print the
@@ -236,8 +336,26 @@ fn main() {
             serial_stdout,
             nic,
             timeout,
+            screen,
         } => {
-            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline, nic).and_then(|cfg| {
+            let screen = match parse_screen(screen.as_deref()) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("engine-cli: --screen: {e}");
+                    std::process::exit(1);
+                }
+            };
+            match build_cfg(VmArgs {
+                kernel,
+                initrd,
+                disks,
+                mem,
+                vcpus,
+                cmdline,
+                nic,
+                screen,
+            })
+            .and_then(|cfg| {
                 run_machine(
                     cfg,
                     BootTestOpts {
@@ -261,6 +379,7 @@ fn main() {
                 }
             }
         }
+        Cmd::Doctor => cmd_doctor(),
         Cmd::Import { archive, dest } => match cmd_import(&archive, dest.as_deref()) {
             Ok(()) => 0,
             Err(e) => {
@@ -285,7 +404,15 @@ fn main() {
             nic,
             linger,
             timeout,
+            screen,
         } => {
+            let screen = match parse_screen(screen.as_deref()) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("engine-cli: --screen: {e}");
+                    std::process::exit(1);
+                }
+            };
             let pointer_events = match parse_pointer_spec(pointer.as_deref()) {
                 Ok(v) => v,
                 Err(e) => {
@@ -306,7 +433,17 @@ fn main() {
                     helper_events.len()
                 );
             }
-            match build_cfg(kernel, initrd, disks, mem, vcpus, cmdline, nic).and_then(|cfg| {
+            match build_cfg(VmArgs {
+                kernel,
+                initrd,
+                disks,
+                mem,
+                vcpus,
+                cmdline,
+                nic,
+                screen,
+            })
+            .and_then(|cfg| {
                 run_machine(
                     cfg,
                     BootTestOpts {

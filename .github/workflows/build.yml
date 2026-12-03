@@ -122,6 +122,13 @@ jobs:
           sudo chmod 666 /dev/kvm || true
       - name: Build engine-cli
         run: cargo build --release -p engine-cli --features engine-core/kvm
+      - name: Hypervisor probe and hardware smoke test (the emulator's doctor)
+        # The same self-test the desktop app offers under Settings ->
+        # Diagnostics: partition, memory map, vCPU, registers, three guest
+        # instructions, exit decoding. It must pass on real KVM.
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          ./target/release/engine-cli doctor
       - name: Fetch a test kernel (Debian netboot - rolling-stable URL)
         run: |
           curl -sSL --retry 3 -o netboot.tar.gz \

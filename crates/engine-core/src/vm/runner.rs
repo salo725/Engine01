@@ -112,25 +112,8 @@ pub struct Machine {
 }
 
 /// The platform's hypervisor backend: KVM on Linux, WHPX on Windows.
-/// Each cfg keeps exactly one expression, so no combination leaves
-/// unreachable code behind.
 fn build_hypervisor() -> Result<Box<dyn Hypervisor>> {
-    #[cfg(all(unix, feature = "kvm"))]
-    {
-        Ok(Box::new(crate::hypervisor::kvm::Kvm::new()?))
-    }
-    #[cfg(all(windows, feature = "whpx"))]
-    {
-        crate::hypervisor::whpx::whpx_handle()
-    }
-    #[cfg(not(any(all(unix, feature = "kvm"), all(windows, feature = "whpx"))))]
-    {
-        Err(CoreError::Unsupported(
-            "no hypervisor backend compiled for this platform \
-             (Linux: --features kvm, Windows: --features whpx)"
-                .into(),
-        ))
-    }
+    crate::hypervisor::new_hypervisor()
 }
 
 impl Machine {

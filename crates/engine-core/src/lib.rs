@@ -33,4 +33,7 @@ pub mod vm;
 pub use config::VmConfig;
 pub use error::{CoreError, Result};
 pub use guestmem::GuestMemory;
+pub use hypervisor::availability::{
+    hypervisor_info, hypervisor_smoke_test, HypervisorInfo, SmokeStep,
+};
 pub use vm::{Machine, MachineHandle, VmStatus};

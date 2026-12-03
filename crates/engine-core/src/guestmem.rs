@@ -52,20 +52,11 @@ impl AlignedBuf {
         };
         #[cfg(windows)]
         let ptr = {
-            // page-aligned heap allocation (preview path; mmap equivalent
-            // would be VirtualAlloc - same page alignment, eager commit)
-            let layout = std::alloc::Layout::from_size_align(len, 4096)
-                .map_err(|e| CoreError::Hypervisor(format!("guest ram layout: {e}")))?;
-            // SAFETY: layout has non-zero size; zeroed explicitly below.
-            let p = unsafe { std::alloc::alloc(layout) };
-            if p.is_null() {
-                return Err(CoreError::Hypervisor(format!(
-                    "guest ram allocation of {len} bytes failed"
-                )));
-            }
-            // SAFETY: [p, p+len) is a valid allocation of `len` bytes.
-            unsafe { std::ptr::write_bytes(p, 0, len) };
-            p
+            // VirtualAlloc: page-aligned, demand-zero memory (pages are
+            // only committed by writes), the same contract mmap gives on
+            // unix. A heap allocation would have to be zeroed eagerly,
+            // touching every page of a 2 GiB guest up front.
+            winmem::alloc(len)?
         };
         Ok(AlignedBuf { ptr, len })
     }
@@ -89,6 +80,12 @@ impl AlignedBuf {
             unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
         }
     }
+
+    /// The start of the mapping, for code that fills guest RAM before the
+    /// vCPUs are created.
+    pub fn as_mut_ptr(&mut self) -> *mut u8 {
+        self.ptr
+    }
 }
 
 // SAFETY: the mapping is owned exclusively by this handle and shared with KVM
@@ -106,10 +103,55 @@ impl Drop for AlignedBuf {
             libc::munmap(self.ptr as *mut libc::c_void, self.len);
         }
         #[cfg(windows)]
+        winmem::free(self.ptr, self.len);
+    }
+}
+
+/// Page-aligned, demand-zero memory on Windows (the mmap counterpart).
+#[cfg(windows)]
+mod winmem {
+    use std::os::raw::c_void;
+
+    const MEM_COMMIT: u32 = 0x0000_1000;
+    const MEM_RESERVE: u32 = 0x0000_2000;
+    const MEM_RELEASE: u32 = 0x8000;
+    const PAGE_READWRITE: u32 = 0x04;
+
+    extern "system" {
+        fn VirtualAlloc(
+            addr: *mut c_void,
+            size: usize,
+            alloc_type: u32,
+            protect: u32,
+        ) -> *mut c_void;
+        fn VirtualFree(addr: *mut c_void, size: usize, free_type: u32) -> i32;
+    }
+
+    pub(super) fn alloc(len: usize) -> crate::error::Result<*mut u8> {
+        // SAFETY: FFI per memoryapi.h; a null address lets the system choose
+        // the page-aligned placement.
+        let p = unsafe {
+            VirtualAlloc(
+                std::ptr::null_mut(),
+                len,
+                MEM_RESERVE | MEM_COMMIT,
+                PAGE_READWRITE,
+            )
+        };
+        if p.is_null() {
+            return Err(crate::error::CoreError::Hypervisor(format!(
+                "VirtualAlloc of {len} bytes of guest memory failed: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        Ok(p as *mut u8)
+    }
+
+    pub(super) fn free(ptr: *mut u8, _len: usize) {
+        // SAFETY: FFI per memoryapi.h; the whole region is released in one
+        // call (size must be 0 for MEM_RELEASE).
         unsafe {
-            if let Ok(layout) = std::alloc::Layout::from_size_align(self.len, 4096) {
-                std::alloc::dealloc(self.ptr, layout);
-            }
+            VirtualFree(ptr as *mut c_void, 0, MEM_RELEASE);
         }
     }
 }

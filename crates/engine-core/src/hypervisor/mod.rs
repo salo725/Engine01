@@ -18,7 +18,30 @@ pub mod kvm;
 #[cfg(feature = "whpx")]
 pub mod whpx;
 
+pub mod availability;
+
 use crate::error::Result;
+
+/// The platform's hypervisor backend: KVM on Linux, WHPX on Windows.
+/// Each cfg keeps exactly one expression, so no combination leaves
+/// unreachable code behind.
+pub fn new_hypervisor() -> Result<Box<dyn Hypervisor>> {
+    #[cfg(all(unix, feature = "kvm"))]
+    {
+        Ok(Box::new(kvm::Kvm::new()?))
+    }
+    #[cfg(all(windows, feature = "whpx"))]
+    {
+        whpx::whpx_handle()
+    }
+    #[cfg(not(any(all(unix, feature = "kvm"), all(windows, feature = "whpx"))))]
+    {
+        Err(crate::error::CoreError::Unsupported(
+            "no hypervisor backend compiled for this platform (Linux: --features kvm, Windows: --features whpx)"
+                .into(),
+        ))
+    }
+}
 
 /// A vCPU exit that userspace must resolve before running again.
 #[derive(Debug, Clone)]
