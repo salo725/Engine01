@@ -72,37 +72,42 @@ jobs:
         run: |
           gh release download "${{ github.event.inputs.release || 'v0.1.0' }}" \
             -p "engineos-9.0-r2-gaming.tar.gz"
-          tar -xzf engineos-9.0-r2-gaming.tar.gz engineos-9.0-r2-gaming/disk.img engineos-9.0-r2-gaming/ramdisk.img
+          tar -xzf engineos-9.0-r2-gaming.tar.gz engineos-9.0-r2-gaming/disk.img engineos-9.0-r2-gaming/ramdisk.img engineos-9.0-r2-gaming/data-template.img
           B=engineos-9.0-r2-gaming
-          echo "=================== bundle ramdisk.img - cpio listing"
-          mkdir -p work/bundle-rd && (cd work/bundle-rd && gzip -dc ../../$B/ramdisk.img | cpio -idm --quiet) || true
-          (cd work/bundle-rd && find . -maxdepth 2 | sort | head -80)
-          for s in $(cd work/bundle-rd && find . -maxdepth 2 -path "*scripts*" -type f | sort); do
-            echo "=================== bundle ramdisk : $s"
-            cat "work/bundle-rd/$s"
+          echo "=================== data template: ext4 features (kernel 4.19 must support them all)"
+          mke2fs -V 2>&1 | head -2
+          dumpe2fs -h "$B/data-template.img" 2>/dev/null | grep -iE "features|state|block count|block size"
+
+          echo "=================== Android ramdisk (ISO ramdisk.img): init rc + fstab"
+          AR=work/iso-rd/ramdisk.img
+          for f in ./init.android_x86_64.rc ./fstab.android_x86_64 ./ueventd.android_x86_64.rc ./default.prop; do
+            echo "=================== android ramdisk: $f"
+            cat "$AR/$f"
           done
+          echo "=================== android ramdisk: init.rc (data / tmpfs / mount_all lines)"
+          grep -n -iE "/data|tmpfs|mount_all|on (post-fs|post-fs-data|fs|boot)" "$AR/init.rc"
 
           echo "=================== disk.img: mount"
-          mkdir -p /mnt/disk
+          sudo mkdir -p /mnt/disk /mnt/system
           sudo mount -o loop,ro "$B/disk.img" /mnt/disk
           ls -la /mnt/disk /mnt/disk/android-9.0-r2
-          for f in /init.android_x86_64.rc /init.rc; do
-            echo "=================== disk: $f"
-            sudo cat "$f"
-          done
-          echo "=================== disk: hw dirs"
-          sudo ls -la /mnt/disk/vendor/lib64/hw /mnt/disk/system/lib64/hw 2>&1
-          echo "=================== disk: sensor modules"
-          sudo find /mnt/disk -name "sensors*" -o -name "*.kl" -o -name "fstab*" -o -name "ueventd*" | sort
-          echo "=================== disk: sensors.kbd.so strings"
-          so=$(sudo find /mnt/disk -name "sensors.kbd.so" | head -1)
+          sudo mount -o loop,ro /mnt/disk/android-9.0-r2/system.img /mnt/system
+          echo "=================== system: hw dirs"
+          sudo ls -la /mnt/system/vendor/lib64/hw /mnt/system/system/lib64/hw 2>&1
+          echo "=================== system: sensor modules, key layouts, fstabs"
+          sudo find /mnt/system -name "sensors*" -o -name "*.kl" -o -name "fstab*" -o -name "ueventd*" | sort
+          echo "=================== system: sensors.kbd.so strings"
+          so=$(sudo find /mnt/system -name "sensors.kbd.so" | head -1)
           echo "so=$so"
           sudo strings -n 4 "$so" | head -300
-          echo "=================== disk: init rc files mentioning sensors"
-          for f in $(sudo grep -l -iE "sensors" /mnt/disk/system/etc/init/* /mnt/disk/init*.rc /mnt/disk/vendor/etc/init/* 2>/dev/null); do
+          echo "=================== system: init rc files mentioning sensors"
+          for f in $(sudo grep -l -iE "sensors" /mnt/system/system/etc/init/* /mnt/system/init*.rc /mnt/system/vendor/etc/init/* 2>/dev/null); do
             echo "--- $f"
             sudo grep -n -iE -B3 -A3 "sensors" "$f"
           done
+          echo "=================== system: build.prop sensor/hw lines"
+          sudo grep -iE "sensors|hwardware|ro\.hardware|lcd_density|build\.version|ro\.product" /mnt/system/system/build.prop | head -30
+          sudo umount /mnt/system
           sudo umount /mnt/disk
 
       - name: Upload dumps
