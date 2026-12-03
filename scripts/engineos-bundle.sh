@@ -73,11 +73,12 @@ if gzip -t "$RD" 2>/dev/null; then
 fi
 
 # data template: small empty ext4, grown by the guest on first boot.
-# Feature set as the boot disk above. This is the fix for "nothing
-# persists": with mke2fs 1.47.2 defaults (orphan_file, metadata_csum_seed)
-# the guest's `mount /dev/block/vdb data` failed with EINVAL, the ramdisk
-# init left /data alone, Android ran on a tmpfs and every installed app
-# and save was gone after a reboot (CI runs 47169100866 / 47170896440).
+# The feature set matches the boot disk above (a 4.19 kernel cannot mount
+# orphan_file / metadata_csum_seed read-write). The original "nothing
+# persists" bug was not here, though: the ramdisk's /scripts/2-mount only
+# mounts the data partition when the boot command line carries an
+# upper-case DATA=/dev/vdb token (probe run 47197013826: the partition is
+# labelled EngineData, yet /data is a tmpfs). The emulator now passes it.
 dd if=/dev/zero of="$OUT/data-template.img" bs=1M count=256 status=none
 mkfs.ext4 -q -F -L EngineData -O ^orphan_file,^metadata_csum_seed "$OUT/data-template.img"
 dumpe2fs -h "$OUT/data-template.img" 2>/dev/null | grep "Filesystem features"
@@ -94,7 +95,7 @@ cat > "$OUT/image.json" <<EOF
   "version": "$VERSION",
   "android": "9 (android-x86 9.0-r2)",
   "base": "android-x86 9.0-r2 (free, Apache-2.0)",
-  "kernel_cmdline": "root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 data=/dev/vdb console=ttyS0 androidboot.selinux=permissive",
+  "kernel_cmdline": "root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC=/android-9.0-r2 DATA=/dev/vdb console=ttyS0 androidboot.selinux=permissive",
   "files": {
     "disk": "disk.img",
     "kernel": "kernel",

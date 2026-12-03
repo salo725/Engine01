@@ -24,3 +24,11 @@ engine-core = { path = "../engine-core", features = ["kvm"] }
 
 [target.'cfg(windows)'.dependencies]
 engine-core = { path = "../engine-core", features = ["whpx"] }
+
+[features]
+# Release builds carry both renderers: a machine without an OpenGL driver
+# (common in Windows VMs) still gets a window, because main.rs retries
+# with the other backend. `--no-default-features` builds glow only for
+# fast local checks.
+default = ["wgpu"]
+wgpu = ["eframe/wgpu"]

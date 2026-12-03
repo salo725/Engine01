@@ -211,17 +211,6 @@ impl VmRuntime {
         self.profile = Some(p);
     }
 
-    /// Drop the active profile (plain pointer and keyboard only).
-    pub fn clear_profile(&mut self) {
-        self.profile = None;
-        self.key_index.clear();
-        self.dir_index.clear();
-        self.repeaters.clear();
-        if let Some(input) = self.input.as_mut() {
-            input.release_all();
-        }
-    }
-
     /// Index the profile's bindings and configure the router's zones.
     fn apply_profile(&mut self, p: &KeymapProfile) {
         let mut keys: HashMap<String, Vec<usize>> = HashMap::new();
@@ -282,8 +271,25 @@ impl VmRuntime {
         false
     }
 
+    /// Whether a logical key (keyboard or mouse button) drives a
+    /// control of the active profile.
+    pub fn maps_key(&self, logical: &str) -> bool {
+        self.key_index.contains_key(logical) || self.dir_index.contains_key(logical)
+    }
+
+    /// Press or release a keymap control by index from the on-screen
+    /// overlay (the same path its keyboard binding takes).
+    pub fn overlay_press(&mut self, i: usize, pressed: bool) {
+        self.fire_button(i, pressed);
+    }
+
+    /// Seconds since the machine started (None when nothing runs).
+    pub fn uptime_secs(&self) -> Option<u64> {
+        self.machine.as_ref().map(|m| m.uptime_ms() / 1000)
+    }
+
     /// A single-key binding was pressed or released.
-    fn fire_button(&mut self, i: usize, pressed: bool) {
+    pub(crate) fn fire_button(&mut self, i: usize, pressed: bool) {
         let Some(b) = self.profile.as_ref().and_then(|p| p.buttons.get(i)) else {
             return;
         };
@@ -301,8 +307,10 @@ impl VmRuntime {
                 if pressed {
                     self.touch_down(&id, x, y);
                     self.pending_up.push((id, Instant::now() + MIN_TAP));
-                    self.repeaters
-                        .push((i, Instant::now() + Duration::from_millis(u64::from(interval_ms))));
+                    self.repeaters.push((
+                        i,
+                        Instant::now() + Duration::from_millis(u64::from(interval_ms)),
+                    ));
                 } else {
                     self.touch_up_soon(&id);
                 }
@@ -558,21 +566,29 @@ impl VmRuntime {
         // guest says hello over COM2 when Android's boot completes and
         // the first-boot script starts it. Until then events queue in
         // the UART - nothing is lost, but the status flips here.
+        let mut hello = false;
+        let mut failed: Option<String> = None;
         if let Some(m) = &self.machine {
             let hc = m.helper_connected();
             if hc && !self.helper_connected {
-                self.toast(
-                    "enginehelper connected (serial ttyS1) - low-latency input active",
-                    ToastKind::Ok,
-                );
+                hello = true;
             }
             self.helper_connected = hc;
             if let VmStatus::Failed(msg) = m.status() {
                 if self.failure.is_none() {
-                    self.failure = Some(msg);
-                    self.release_all();
+                    failed = Some(msg);
                 }
             }
+        }
+        if hello {
+            self.toast(
+                "Android input service connected - taps and keys are live",
+                ToastKind::Ok,
+            );
+        }
+        if let Some(msg) = failed {
+            self.failure = Some(msg);
+            self.release_all();
         }
 
         // guest stats every 2s over ADB (needs guest networking; None
@@ -600,18 +616,30 @@ impl VmRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
-    /// A runtime with a recorder sink instead of a machine.
-    fn runtime_with(profile: KeymapProfile) -> (VmRuntime, Vec<HelperEvent>) {
+    type Log = Arc<Mutex<Vec<HelperEvent>>>;
+
+    /// A runtime whose input router records every guest event instead of
+    /// sending it to a machine (no hypervisor in the test environment).
+    fn runtime_with(profile: KeymapProfile) -> (VmRuntime, Log) {
         let mut rt = VmRuntime::new(5555);
-        // the router only exists with a machine: build one standalone
         let mut input = InputRouter::new(1280, 720, 5555);
-        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
         let sink_log = log.clone();
         input.attach_machine_sink(Box::new(move |ev| sink_log.lock().unwrap().push(ev)));
         rt.input = Some(input);
         rt.set_profile(profile);
-        (rt, Vec::new())
+        (rt, log)
+    }
+
+    fn matching(log: &Log, pred: impl Fn(&HelperEvent) -> bool) -> Vec<HelperEvent> {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|e| pred(e))
+            .copied()
+            .collect()
     }
 
     #[test]
@@ -638,7 +666,7 @@ mod tests {
         for p in engine_keymap::templates::all() {
             let mut rt = VmRuntime::new(5555);
             rt.set_profile(p);
-            for b in rt.profile.as_ref().unwrap().buttons {
+            for b in &rt.profile.as_ref().unwrap().buttons {
                 if b.uses_key() {
                     assert!(
                         rt.key_index.get(&b.key).is_some_and(|v| !v.is_empty()),
@@ -649,5 +677,92 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn mapped_key_becomes_a_touch_and_unmapped_one_a_guest_key() {
+        let (mut rt, log) = runtime_with(engine_keymap::templates::arcade());
+        assert!(rt.key_event("KeyJ", true), "A is bound: consumed");
+        let downs = matching(&log, |e| matches!(e, HelperEvent::TouchDown { .. }));
+        assert_eq!(downs.len(), 1, "the A button puts a finger down");
+        // the finger stays for the minimum tap time, then lifts
+        std::thread::sleep(MIN_TAP + Duration::from_millis(20));
+        rt.key_event("KeyJ", false);
+        rt.poll(0.016);
+        assert!(
+            matching(&log, |e| matches!(e, HelperEvent::TouchUp { .. })).len() == 1,
+            "the finger lifts after the tap"
+        );
+        log.lock().unwrap().clear();
+        assert!(
+            !rt.key_event("KeyZ", true),
+            "Z is not bound: passes through"
+        );
+        // ... and reaches Android as a keyboard key exactly once
+        assert_eq!(
+            matching(&log, |e| matches!(e, HelperEvent::Key { .. })).len(),
+            1,
+            "the unmapped key is one guest key press"
+        );
+    }
+
+    #[test]
+    fn dpad_directions_touch_towards_the_arrow() {
+        let (mut rt, log) = runtime_with(engine_keymap::templates::essentials());
+        assert!(rt.key_event("ArrowUp", true));
+        let down = matching(&log, |e| matches!(e, HelperEvent::TouchDown { .. }))
+            .into_iter()
+            .next()
+            .expect("a finger went down");
+        let HelperEvent::TouchDown { x, y, .. } = down else {
+            unreachable!()
+        };
+        // the D-pad sits at (0.80, 0.78) of a 1280x720 screen
+        let (cx, cy) = (0.80 * 1280.0, 0.78 * 720.0);
+        assert!((x as f32 - cx).abs() < 2.0, "x={x} stays on the D-pad axis");
+        assert!((y as f32) < cy - 20.0, "y={y} moved up from the centre");
+        log.lock().unwrap().clear();
+        rt.key_event("ArrowUp", false);
+        assert!(matching(&log, |e| matches!(e, HelperEvent::TouchUp { .. })).len() == 1);
+    }
+
+    #[test]
+    fn android_keys_cursor_toggle_and_commands_reach_the_guest() {
+        let (mut rt, log) = runtime_with(engine_keymap::templates::essentials());
+        rt.android_key(AndroidKey::Back, true);
+        rt.android_key(AndroidKey::Back, false);
+        let keys = matching(&log, |e| matches!(e, HelperEvent::Key { .. }));
+        assert_eq!(keys.len(), 2);
+        assert!(matches!(
+            keys[0],
+            HelperEvent::Key {
+                code: 158,
+                down: true
+            }
+        ));
+        assert!(matches!(
+            keys[1],
+            HelperEvent::Key {
+                code: 158,
+                down: false
+            }
+        ));
+
+        rt.key_event("Backquote", true);
+        assert!(rt.look_captured(), "the cursor toggle captures the mouse");
+        rt.release_cursor();
+        assert!(!rt.look_captured());
+
+        assert!(!rt.portrait, "the screen starts in landscape");
+        assert!(rt.rotate(), "the first toggle goes to portrait");
+        assert!(rt.portrait);
+        assert!(
+            matching(&log, |e| matches!(
+                e,
+                HelperEvent::Command(Command::Rotate { portrait: true })
+            ))
+            .len()
+                == 1
+        );
     }
 }

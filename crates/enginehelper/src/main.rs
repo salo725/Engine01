@@ -148,7 +148,14 @@ impl UinputDev {
                 set(UI_SET_EVBIT, EV_ABS_CODE as i32)?;
                 set(UI_SET_KEYBIT, BTN_TOUCH as i32)?;
                 set(UI_SET_KEYBIT, BTN_TOOL_FINGER as i32)?;
-                for code in [ABS_MT_SLOT, ABS_MT_TRACKING_ID, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_X, ABS_Y] {
+                for code in [
+                    ABS_MT_SLOT,
+                    ABS_MT_TRACKING_ID,
+                    ABS_MT_POSITION_X,
+                    ABS_MT_POSITION_Y,
+                    ABS_X,
+                    ABS_Y,
+                ] {
                     set(UI_SET_ABSBIT, code as i32)?;
                 }
             }
@@ -536,7 +543,9 @@ fn main() {
             // is "Kbd Orientation Sensor", a keyboard-driven orientation
             // fake), so a shake cannot be delivered to apps; the host
             // reports that instead of pretending.
-            EV_SHAKE => eprintln!("enginehelper: shake requested (a={a}) - no accelerometer in guest"),
+            EV_SHAKE => {
+                eprintln!("enginehelper: shake requested (a={a}) - no accelerometer in guest")
+            }
             EV_ROTATE => rotate(a != 0),
             EV_ACCEL => eprintln!("enginehelper: accel event ignored - no accelerometer in guest"),
             _ => {}

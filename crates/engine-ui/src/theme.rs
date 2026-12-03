@@ -3,8 +3,9 @@
 //! gaming-grade desktop emulator. Widgets shared by every view live here
 //! (switches, key caps, pills, icon buttons) so the screens stay consistent.
 
-use crate::icons::{self, Icon};
-use egui::{Color32, Painter, Rect, Rounding, Response, RichText, Stroke, Ui};
+use crate::icons;
+pub use crate::icons::Icon;
+use egui::{Color32, Painter, Rect, Response, RichText, Rounding, Stroke, Ui};
 
 /// Primary accent (electric cyan).
 pub const ACCENT: Color32 = Color32::from_rgb(0x00, 0xD9, 0xFF);
@@ -34,7 +35,7 @@ pub const TEXT: Color32 = Color32::from_rgb(0xE8, 0xEC, 0xF4);
 /// Dimmed text.
 pub const DIM: Color32 = Color32::from_rgb(0x8A, 0x94, 0xA8);
 /// Backdrop used behind modal dialogs.
-pub const SCRIM: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 170);
+pub const SCRIM: Color32 = Color32::from_black_alpha(170);
 
 /// Version shown in the title bar and the About page.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -44,7 +45,7 @@ pub fn install(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = BG;
     v.window_fill = CARD;
-    v.window_stroke = Stroke::new(1.0, BORDER);
+    v.window_stroke = Stroke::new(1.0_f32, BORDER);
     v.window_rounding = Rounding::same(12.0);
     v.extreme_bg_color = BG;
     v.faint_bg_color = PANEL;
@@ -54,34 +55,36 @@ pub fn install(ctx: &egui::Context) {
     v.widgets.active.bg_fill = Color32::from_rgb(0x2F, 0x3B, 0x50);
     v.widgets.open.bg_fill = WIDGET;
     v.selection.bg_fill = ACCENT2.gamma_multiply(0.35);
-    v.selection.stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x3A, 0x48, 0x60));
-    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, DIM);
-    v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.active.fg_stroke = Stroke::new(1.2, ACCENT);
+    v.selection.stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0x3A, 0x48, 0x60));
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, ACCENT);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, DIM);
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    v.widgets.active.fg_stroke = Stroke::new(1.2_f32, ACCENT);
 
-    let mut style = egui::Style::default();
-    style.visuals = v;
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(12.0, 6.0);
-    style.spacing.interact_size.y = 28.0;
-    style.spacing.slider_width = 160.0;
-    style.text_styles.insert(
-        egui::TextStyle::Small,
-        egui::FontId::proportional(12.0),
-    );
-    style.text_styles.insert(
-        egui::TextStyle::Body,
-        egui::FontId::proportional(14.0),
-    );
-    style.text_styles.insert(
-        egui::TextStyle::Button,
-        egui::FontId::proportional(14.0),
-    );
+    let mut style = egui::Style {
+        visuals: v,
+        spacing: egui::Spacing {
+            item_spacing: egui::vec2(8.0, 6.0),
+            button_padding: egui::vec2(12.0, 6.0),
+            interact_size: egui::vec2(40.0, 28.0),
+            slider_width: 160.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    style
+        .text_styles
+        .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
+    style
+        .text_styles
+        .insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
+    style
+        .text_styles
+        .insert(egui::TextStyle::Button, egui::FontId::proportional(14.0));
     style
         .text_styles
         .insert(egui::TextStyle::Heading, egui::FontId::proportional(19.0));
@@ -89,7 +92,6 @@ pub fn install(ctx: &egui::Context) {
         .text_styles
         .insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.5));
     ctx.set_style(style);
-    ctx.set_visuals_of_hyperlinks(egui::Visuals::default().hyperlink_color);
 }
 
 /// A slightly brighter version of a color (hover states).
@@ -122,7 +124,11 @@ impl egui::Widget for LabelButton {
         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
         if ui.is_rect_visible(rect) {
             let hovered = resp.hovered();
-            let fill = if hovered { lighten(self.fill) } else { self.fill };
+            let fill = if hovered {
+                lighten(self.fill)
+            } else {
+                self.fill
+            };
             ui.painter().rect_filled(rect, Rounding::same(7.0), fill);
             let mut x = rect.left() + pad.x;
             if let Some(icon) = self.icon {
@@ -134,21 +140,25 @@ impl egui::Widget for LabelButton {
                 icons::paint(ui.painter(), icon, icon_rect, self.fg);
                 x += icon_w;
             }
-            ui.painter().galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, self.fg);
+            ui.painter().galley(
+                egui::pos2(x, rect.center().y - galley.size().y / 2.0),
+                galley,
+                self.fg,
+            );
             let _ = self.strong;
         }
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     }
 }
 
-/// A big glowing accent button.
-pub fn accent_button(ui: &mut Ui, label: &str) -> Response {
-    ui.add(label_button(None, label, ACCENT, Color32::from_rgb(4, 14, 20)))
-}
-
 /// An accent button with an icon in front of the label.
 pub fn accent_icon_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
-    ui.add(label_button(Some(icon), label, ACCENT, Color32::from_rgb(4, 14, 20)))
+    ui.add(label_button(
+        Some(icon),
+        label,
+        ACCENT,
+        Color32::from_rgb(4, 14, 20),
+    ))
 }
 
 /// A subtle secondary button.
@@ -184,7 +194,14 @@ fn label_button(icon: Option<Icon>, label: &str, fill: Color32, fg: Color32) -> 
 /// A square icon button (the side toolbar and the title bar use these).
 /// Returns true when clicked; `active` draws it in the accent color,
 /// `enabled == false` dims it and ignores clicks.
-pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, active: bool, enabled: bool, tooltip: &str) -> bool {
+pub fn icon_button(
+    ui: &mut Ui,
+    icon: Icon,
+    size: f32,
+    active: bool,
+    enabled: bool,
+    tooltip: &str,
+) -> bool {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let hovered = enabled && resp.hovered();
@@ -195,7 +212,11 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, active: bool, enabled: bo
         } else {
             WIDGET
         };
-        let stroke = if active { Stroke::new(1.0, ACCENT.gamma_multiply(0.7)) } else { Stroke::new(1.0, BORDER) };
+        let stroke = if active {
+            Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.7))
+        } else {
+            Stroke::new(1.0_f32, BORDER)
+        };
         ui.painter().rect_filled(rect, Rounding::same(8.0), fill);
         ui.painter().rect_stroke(rect, Rounding::same(8.0), stroke);
         let color = if !enabled {
@@ -211,7 +232,11 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, active: bool, enabled: bo
         let icon_rect = Rect::from_center_size(rect.center(), egui::vec2(side, side));
         icons::paint(ui.painter(), icon, icon_rect, color);
     }
-    let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
     resp.on_hover_text(tooltip).clicked() && enabled
 }
 
@@ -221,21 +246,27 @@ pub fn card() -> egui::Frame {
         .fill(CARD)
         .inner_margin(egui::Margin::same(14.0))
         .rounding(Rounding::same(10.0))
-        .stroke(Stroke::new(1.0, BORDER))
+        .stroke(Stroke::new(1.0_f32, BORDER))
 }
 
 /// A section title with a short accent bar in front.
 pub fn section_header(ui: &mut Ui, text: &str) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::hover());
     if ui.is_rect_visible(rect) {
-        let bar = Rect::from_min_size(egui::pos2(rect.left(), rect.center().y - 7.0), egui::vec2(3.0, 14.0));
+        let bar = Rect::from_min_size(
+            egui::pos2(rect.left(), rect.center().y - 7.0),
+            egui::vec2(3.0, 14.0),
+        );
         ui.painter().rect_filled(bar, Rounding::same(1.5), ACCENT);
-        let galley = ui.painter().layout_no_wrap(
-            text.to_string(),
-            egui::FontId::proportional(15.0),
+        let galley =
+            ui.painter()
+                .layout_no_wrap(text.to_string(), egui::FontId::proportional(15.0), TEXT);
+        ui.painter().galley(
+            egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0),
+            galley,
             TEXT,
         );
-        ui.painter().galley(egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, TEXT);
     }
     ui.add_space(4.0);
 }
@@ -257,17 +288,21 @@ pub fn hint(ui: &mut Ui, text: &str) {
 
 /// Colored status pill with a leading dot.
 pub fn pill(ui: &mut Ui, label: &str, color: Color32) {
-    let galley = ui.painter().layout_no_wrap(
-        label.to_string(),
-        egui::FontId::proportional(12.0),
-        color,
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_string(), egui::FontId::proportional(12.0), color);
     let size = egui::vec2(galley.size().x + 24.0, 22.0);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     if ui.is_rect_visible(rect) {
-        ui.painter().rect_filled(rect, Rounding::same(11.0), color.gamma_multiply(0.16));
-        ui.painter().circle_filled(egui::pos2(rect.left() + 10.0, rect.center().y), 3.5, color);
-        ui.painter().galley(egui::pos2(rect.left() + 18.0, rect.center().y - galley.size().y / 2.0), galley, color);
+        ui.painter()
+            .rect_filled(rect, Rounding::same(11.0), color.gamma_multiply(0.16));
+        ui.painter()
+            .circle_filled(egui::pos2(rect.left() + 10.0, rect.center().y), 3.5, color);
+        ui.painter().galley(
+            egui::pos2(rect.left() + 18.0, rect.center().y - galley.size().y / 2.0),
+            galley,
+            color,
+        );
     }
 }
 
@@ -286,13 +321,20 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
             );
             let r = rect.height() / 2.0 - 3.0;
             let x = rect.left() + 3.0 + r + t * (rect.width() - 2.0 * (3.0 + r));
-            ui.painter().circle_filled(egui::pos2(x, rect.center().y), r, Color32::WHITE);
+            ui.painter()
+                .circle_filled(egui::pos2(x, rect.center().y), r, Color32::WHITE);
         }
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        if resp
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
             *on = !*on;
             changed = true;
         }
-        if ui.add(egui::Label::new(RichText::new(label).color(TEXT)).sense(egui::Sense::click())).clicked() {
+        if ui
+            .add(egui::Label::new(RichText::new(label).color(TEXT)).sense(egui::Sense::click()))
+            .clicked()
+        {
             *on = !*on;
             changed = true;
         }
@@ -302,18 +344,20 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
 
 /// A keyboard key cap (shortcut hints).
 pub fn key_cap(ui: &mut Ui, key: &str) {
-    let galley = ui.painter().layout_no_wrap(
-        key.to_string(),
-        egui::FontId::proportional(11.5),
-        TEXT,
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(key.to_string(), egui::FontId::proportional(11.5), TEXT);
     let size = egui::vec2(galley.size().x + 12.0, 20.0);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     if ui.is_rect_visible(rect) {
         ui.painter().rect_filled(rect, Rounding::same(4.0), WIDGET);
-        ui.painter().rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0, BORDER));
+        ui.painter()
+            .rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, BORDER));
         ui.painter().galley(
-            egui::pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0),
+            egui::pos2(
+                rect.center().x - galley.size().x / 2.0,
+                rect.center().y - galley.size().y / 2.0,
+            ),
             galley,
             TEXT,
         );
@@ -346,7 +390,8 @@ pub fn gauge(ui: &mut Ui, label: &str, frac: f32, color: Color32) {
 
 /// A thin horizontal rule.
 pub fn divider(ui: &mut Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
     if ui.is_rect_visible(rect) {
         ui.painter().rect_filled(rect, Rounding::ZERO, BORDER);
     }
@@ -369,7 +414,7 @@ pub fn spinner(ui: &mut Ui, size: f32) {
                 egui::pos2(cx + r * a.cos(), cy + r * a.sin())
             })
             .collect();
-        painter.add(egui::Shape::line(pts, Stroke::new(2.2, ACCENT)));
+        painter.add(egui::Shape::line(pts, Stroke::new(2.2_f32, ACCENT)));
     }
 }
 

@@ -128,12 +128,7 @@ impl InputRouter {
             stick: Stick {
                 center: (w / 5, h * 4 / 5),
                 radius: h / 8,
-                keys: [
-                    "KeyW".into(),
-                    "KeyS".into(),
-                    "KeyA".into(),
-                    "KeyD".into(),
-                ],
+                keys: ["KeyW".into(), "KeyS".into(), "KeyA".into(), "KeyD".into()],
                 touching: false,
             },
             look: Look {
@@ -538,7 +533,10 @@ impl InputRouter {
     /// back to a small Android keycode table).
     pub fn key_code(&mut self, code: u16, pressed: bool) {
         if self.machine_sink.is_some() || self.helper.is_some() {
-            self.send(HelperEvent::Key { code, down: pressed });
+            self.send(HelperEvent::Key {
+                code,
+                down: pressed,
+            });
             return;
         }
         let Some(keycode) = adb_keycode(code) else {
@@ -582,7 +580,10 @@ mod tests {
         r.set_stick_zone(0.18, 0.76, 0.30);
         let (x, y) = r.to_pixels(0.5, 0.5);
         assert_eq!((x, y), (640, 360));
-        assert_eq!(r.stick.center, ((0.18 * 1280.0) as i32, (0.76 * 720.0) as i32));
+        assert_eq!(
+            r.stick.center,
+            ((0.18 * 1280.0) as i32, (0.76 * 720.0) as i32)
+        );
         assert_eq!(r.stick.radius, ((0.30 * 720.0) / 2.0) as i32);
     }
 
@@ -606,11 +607,17 @@ mod tests {
         let log = log.lock().unwrap();
         assert!(matches!(
             log[0],
-            HelperEvent::TouchDown { slot: SLOT_STICK, .. }
+            HelperEvent::TouchDown {
+                slot: SLOT_STICK,
+                ..
+            }
         ));
         assert!(matches!(
             log[1],
-            HelperEvent::TouchMove { slot: SLOT_STICK, .. }
+            HelperEvent::TouchMove {
+                slot: SLOT_STICK,
+                ..
+            }
         ));
         // full deflection to the right of the center
         if let HelperEvent::TouchMove { x, .. } = log[1] {
@@ -649,10 +656,28 @@ mod tests {
         r.look_delta(5, 0);
         r.look_delta(10_000, 0); // far out of travel: lift + re-touch
         let log = log.lock().unwrap();
-        assert!(matches!(log[0], HelperEvent::TouchDown { slot: SLOT_LOOK, .. }));
-        assert!(matches!(log[1], HelperEvent::TouchMove { slot: SLOT_LOOK, .. }));
+        assert!(matches!(
+            log[0],
+            HelperEvent::TouchDown {
+                slot: SLOT_LOOK,
+                ..
+            }
+        ));
+        assert!(matches!(
+            log[1],
+            HelperEvent::TouchMove {
+                slot: SLOT_LOOK,
+                ..
+            }
+        ));
         assert!(matches!(log[2], HelperEvent::TouchUp { slot: SLOT_LOOK }));
-        assert!(matches!(log[3], HelperEvent::TouchDown { slot: SLOT_LOOK, .. }));
+        assert!(matches!(
+            log[3],
+            HelperEvent::TouchDown {
+                slot: SLOT_LOOK,
+                ..
+            }
+        ));
         assert_eq!(log.len(), 4);
     }
 
@@ -679,7 +704,9 @@ mod tests {
         r.look_capture(true);
         r.look_delta(3, 3);
         r.release_all();
-        let ups = log.lock().unwrap()
+        let ups = log
+            .lock()
+            .unwrap()
             .iter()
             .filter(|e| matches!(e, HelperEvent::TouchUp { .. }))
             .count();
@@ -702,8 +729,20 @@ mod tests {
         r.axis_key(9, 1, true); // out of range: ignored
         assert_eq!(r.axes(), [-1, -1]);
         let log = log.lock().unwrap();
-        assert!(matches!(log[0], HelperEvent::TouchDown { slot: SLOT_LOOK, .. }));
-        assert!(matches!(log[1], HelperEvent::TouchMove { slot: SLOT_LOOK, .. }));
+        assert!(matches!(
+            log[0],
+            HelperEvent::TouchDown {
+                slot: SLOT_LOOK,
+                ..
+            }
+        ));
+        assert!(matches!(
+            log[1],
+            HelperEvent::TouchMove {
+                slot: SLOT_LOOK,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -712,6 +751,9 @@ mod tests {
         r.set_stick_zone(0.5, 0.5, 0.2);
         r.set_screen(720, 1280);
         assert_eq!(r.stick.center, (360, 640));
-        assert_eq!(r.stick.radius, ((0.2 * 720.0) / 2.0 * 1280.0 / 720.0) as i32);
+        assert_eq!(
+            r.stick.radius,
+            ((0.2 * 720.0) / 2.0 * 1280.0 / 720.0) as i32
+        );
     }
 }

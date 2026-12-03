@@ -203,7 +203,9 @@ impl Instance {
 
     /// Size of the data disk on the host, in bytes (0 when absent).
     pub fn data_bytes(&self) -> u64 {
-        std::fs::metadata(self.data_path()).map(|m| m.len()).unwrap_or(0)
+        std::fs::metadata(self.data_path())
+            .map(|m| m.len())
+            .unwrap_or(0)
     }
 }
 

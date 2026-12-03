@@ -137,8 +137,8 @@ pub fn catalog() -> Vec<BundleSource> {
         name: "EngineOS 9.0-r2 Gaming".into(),
         version: "9.0-r2-gaming.1".into(),
         mirrors: vec![
-            format!("{base}/v0.1.0/engineos-9.0-r2-gaming.tar.gz"),
-            "https://github.com/salo725/Engine01/releases/latest/download/engineos-9.0-r2-gaming.tar.gz".into(),
+            format!("{base}/latest/download/engineos-9.0-r2-gaming.tar.gz"),
+            format!("{base}/latest/download/engineos-9.0-r2-gaming.tar.gz"),
         ],
         sha256: None, // recorded in the release manifest; verified post-extract
         size: None,

@@ -338,6 +338,13 @@ fn zp_put_u64(zp: &mut [u8; 4096], off: u64, v: u64) {
 }
 
 /// The default EngineOS kernel command line (Android-x86 layout).
+///
+/// `SRC` and `DATA` are upper case on purpose: the kernel hands `key=value`
+/// tokens to the ramdisk's `/init` as environment variables, and
+/// `scripts/2-mount` only mounts the data partition when `$DATA` is set
+/// (`blk=$(basename $DATA)`; otherwise it falls back to a tmpfs, which is
+/// what made every install and save vanish on reboot). The ISO's own
+/// `isolinux.cfg` passes the same upper-case names.
 pub fn android_cmdline(src_dir: &str, data_dev: &str, serial: bool, quiet: bool) -> String {
     // android-x86 boots through its initrd: root=/dev/ram0 makes the
     // kernel run the ramdisk's /init, which scans block devices for
@@ -346,7 +353,7 @@ pub fn android_cmdline(src_dir: &str, data_dev: &str, serial: bool, quiet: bool)
     // makes the kernel mount the file-holding ext4 as a rootfs, find no
     // /init, panic and reboot via the i8042 reset pulse.
     let mut s = format!(
-        "root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC={src_dir} data={data_dev} \
+        "root=/dev/ram0 rw androidboot.hardware=android_x86_64 SRC={src_dir} DATA={data_dev} \
          androidboot.selinux=permissive androidboot.hypervisor.gralloc=default"
     );
     if serial {
@@ -361,6 +368,22 @@ pub fn android_cmdline(src_dir: &str, data_dev: &str, serial: bool, quiet: bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ramdisk_sees_upper_case_src_and_data() {
+        // the ramdisk's /scripts/2-mount keys on $DATA (upper case); a
+        // lower-case token is a different variable to it and /data ends
+        // up as a tmpfs
+        let s = android_cmdline("/android-9.0-r2", "/dev/vdb", true, false);
+        let tokens: Vec<&str> = s.split_whitespace().collect();
+        assert!(tokens.contains(&"SRC=/android-9.0-r2"), "{s}");
+        assert!(tokens.contains(&"DATA=/dev/vdb"), "{s}");
+        assert!(!s.contains("data="), "{s}");
+        assert!(s.ends_with(" console=ttyS0"), "{s}");
+        let quiet = android_cmdline("/android-9.0-r2", "/dev/vdb", false, true);
+        assert!(!quiet.contains("console="), "{quiet}");
+        assert!(quiet.ends_with(" quiet"), "{quiet}");
+    }
 
     fn make_bzimage() -> Vec<u8> {
         let mut img = vec![0u8; 0x8000];

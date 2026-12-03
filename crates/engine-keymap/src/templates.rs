@@ -19,6 +19,7 @@ fn btn(id: &str, label: &str, x: f32, y: f32, size: f32, key: &str, mode: Button
 }
 
 /// A joystick, D-pad or axis widget bound to four direction keys.
+#[allow(clippy::too_many_arguments)] // position, size and the four keys are one layout
 fn dir_btn(
     id: &str,
     label: &str,
@@ -391,9 +392,52 @@ pub fn arcade() -> KeymapProfile {
     }
 }
 
+/// The profile a fresh install starts with: a WASD joystick, an
+/// arrow-key D-pad and the mouse capture toggle - the controls every
+/// emulator shows by default. The buttons sit where games usually place
+/// them; the key-mapping editor moves them onto each game's real
+/// controls.
+pub fn essentials() -> KeymapProfile {
+    KeymapProfile {
+        id: "essentials-default".into(),
+        game: "Default (WASD + D-pad)".into(),
+        name: "Default - WASD joystick, D-pad, mouse capture".into(),
+        sensitivity: 1.0,
+        opacity: 0.55,
+        buttons: vec![
+            dir_btn(
+                "move",
+                "Move",
+                0.17,
+                0.74,
+                0.30,
+                ButtonMode::Move,
+                "KeyW",
+                "KeyS",
+                "KeyA",
+                "KeyD",
+            ),
+            dir_btn(
+                "dpad",
+                "D-pad",
+                0.80,
+                0.78,
+                0.28,
+                ButtonMode::DPad,
+                "ArrowUp",
+                "ArrowDown",
+                "ArrowLeft",
+                "ArrowRight",
+            ),
+            cursor_btn(0.50, 0.95),
+        ],
+    }
+}
+
 /// All built-in templates.
 pub fn all() -> Vec<KeymapProfile> {
     vec![
+        essentials(),
         free_fire(),
         pubg_mobile(),
         pubg_flash_2026(),
