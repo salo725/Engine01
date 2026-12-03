@@ -115,6 +115,14 @@ impl SettingsView {
                 if let Some(inst) = app.cfg.instances.first_mut() {
                     ui.add(egui::Slider::new(&mut inst.mem_mb, 512..=8192).text("Memory (MiB)"));
                     ui.add(egui::Slider::new(&mut inst.vcpus, 1..=8).text("Processor cores"));
+                    // Sparse on the host: only written blocks occupy space.
+                    // Applied at the next first boot of the instance's data
+                    // disk; an existing disk keeps its grown size (the
+                    // guest's resize2fs re-syncs it on every boot).
+                    ui.add(
+                        egui::Slider::new(&mut inst.data_mb, 256..=65536)
+                            .text("Data disk (MiB, sparse)"),
+                    );
                 } else {
                     theme::caption(ui, "no instance configured - create one in Instances");
                 }

@@ -158,14 +158,26 @@ impl HomeView {
                     ui.vertical(|ui| {
                         theme::section_header(ui, "Quick Setup");
                         ui.set_min_height(100.0);
-                        if theme::ghost_button(ui, "1.  Get EngineOS image").clicked() {
-                            app.screen = crate::app::Screen::Images;
-                        }
-                        if theme::ghost_button(ui, "2.  Map your keys").clicked() {
-                            app.screen = crate::app::Screen::Keymap;
-                        }
-                        if theme::ghost_button(ui, "3.  Install games (APK)").clicked() {
-                            app.screen = crate::app::Screen::Library;
+                        if app.first_run_importing() {
+                            // The distribution bundle next to the executable is
+                            // being extracted; the instance starts itself when
+                            // it lands (first-run auto-boot).
+                            theme::caption(
+                                ui,
+                                "Importing the bundled EngineOS image - the instance starts itself in a moment...",
+                            );
+                            ui.add_space(6.0);
+                            ui.spinner();
+                        } else {
+                            if theme::ghost_button(ui, "1.  Get EngineOS image").clicked() {
+                                app.screen = crate::app::Screen::Images;
+                            }
+                            if theme::ghost_button(ui, "2.  Map your keys").clicked() {
+                                app.screen = crate::app::Screen::Keymap;
+                            }
+                            if theme::ghost_button(ui, "3.  Install games (APK)").clicked() {
+                                app.screen = crate::app::Screen::Library;
+                            }
                         }
                     });
                 });

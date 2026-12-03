@@ -113,6 +113,22 @@ for D in /sys/bus/serio/devices/serio*; do
       echo "$(basename "$D")" > /sys/bus/serio/drivers/psmouse/bind 2>/dev/null ;;
   esac
 done
+# The data disk grows to whatever size the host instantiated it at (the
+# bundle ships a small 256 MiB template; the host's first-boot copy is
+# sparse-extended to the configured size). resize2fs is idempotent and
+# near-instant when the fs already matches the device, so run it every
+# boot - the data disk survives host-side size changes self-healing.
+# /dev/vdb is the second virtio disk (the writable data disk; /dev/vda
+# is the read-only system). Guarded: if the image lacks resize2fs (or
+# the data device is absent) the boot continues with the template size.
+if [ -x /system/bin/resize2fs ] && [ -b /dev/block/vdb ]; then
+  /system/bin/resize2fs /dev/block/vdb 2>/dev/null \
+    || /system/bin/resize2fs /dev/vdb 2>/dev/null \
+    || log -t EngineOS "data fs resize skipped"
+  log -t EngineOS "data fs grown to $(blockdev --getsize64 /dev/block/vdb 2>/dev/null || echo ?)"
+else
+  log -t EngineOS "resize2fs/vdb not present - data fs kept at template size"
+fi
 # Networking: the engine's NAT is a FIXED 10.0.2.0/24 network (guest
 # 10.0.2.15, gateway 10.0.2.2, DNS 10.0.2.3, all served in-process by
 # the NAT module itself). android-x86's userspace never brought eth0 up

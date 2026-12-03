@@ -59,6 +59,11 @@ pub struct EngineApp {
     pub settings_view: views::settings::SettingsView,
     pub home_view: views::home::HomeView,
     pub display_view: views::screen::DisplayView,
+    /// First-run import of the bundle shipped next to the executable (the
+    /// distribution layout): a worker extracts it; the update loop takes
+    /// the result, creates the default instance, and auto-starts it - the
+    /// open-it-and-Android-boots experience.
+    first_run_import: Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
 }
 
 impl EngineApp {
@@ -78,6 +83,30 @@ impl EngineApp {
         }
         let cfg = AppConfig::load();
         let adb_port = cfg.network.adb_host_port;
+        // First run with a distribution bundle next to the executable:
+        // import it in the background and boot straight into Android (the
+        // result is taken by the update loop, which creates the default
+        // instance and starts it).
+        let first_run_import = if cfg.instances.is_empty() {
+            match views::images::ImagesView::find_bundle_archive() {
+                Some(archive) => {
+                    eprintln!("engine01: first run - importing {}", archive.display());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let r = engine_image::bundle::extract_bundle(
+                            &archive,
+                            &views::images::ImagesView::images_dir(),
+                        )
+                        .and_then(|dir| engine_image::bundle::verify_sums(&dir).map(|_| dir));
+                        let _ = tx.send(r);
+                    });
+                    Some(rx)
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         let mut rt = VmRuntime::new(adb_port);
         rt.set_profile(engine_keymap::templates::free_fire());
         EngineApp {
@@ -93,6 +122,58 @@ impl EngineApp {
             settings_view: views::settings::SettingsView::new(),
             home_view: views::home::HomeView::new(),
             display_view: views::screen::DisplayView::new(),
+            first_run_import,
+        }
+    }
+
+    /// True while the first-run bundle import (the distribution layout)
+    /// is still extracting in the background.
+    pub fn first_run_importing(&self) -> bool {
+        self.first_run_import.is_some()
+    }
+
+    /// Take the first-run import result: on success create the default
+    /// instance from the imported bundle, save the config, and start it
+    /// immediately (the first launch boots into Android, like opening a
+    /// shipped emulator).
+    fn poll_first_run_import(&mut self) {
+        let Some(rx) = self.first_run_import.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Ok(dir)) => {
+                eprintln!("engine01: first run - imported {}", dir.display());
+                self.rt.toast(
+                    format!("EngineOS imported: {}", dir.display()),
+                    crate::runtime::ToastKind::Ok,
+                );
+                self.cfg.ensure_instance(dir.display().to_string());
+                self.cfg.save();
+                if let Some(inst) = self.cfg.instances.first().cloned() {
+                    match self.rt.start(&self.cfg, &inst) {
+                        Ok(()) => {
+                            self.screen = Screen::Display;
+                        }
+                        Err(e) => {
+                            self.rt.toast(
+                                format!("auto-start failed: {e}"),
+                                crate::runtime::ToastKind::Error,
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(Err(e)) => {
+                self.rt.toast(
+                    format!("first-run import failed: {e}"),
+                    crate::runtime::ToastKind::Error,
+                );
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                // still extracting - keep waiting (show it on the home view)
+                self.first_run_import = Some(rx);
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
         }
     }
 
@@ -255,6 +336,7 @@ impl App for EngineApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.tick = self.tick.wrapping_add(1);
         self.route_input(ctx);
+        self.poll_first_run_import();
         self.rt.poll();
         if self.tick.is_multiple_of(30) {
             self.host.sample();

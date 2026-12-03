@@ -259,3 +259,157 @@ jobs:
             boot-output.txt
             screenshot/*.ppm
           if-no-files-found: warn
+
+  dist-linux:
+    name: Distribution bundle (Linux x64)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the emulator (UI + headless CLI)
+        run: cargo build --release -p engine-ui -p engine-cli --features engine-core/kvm
+
+      - name: Download the EngineOS bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: engineos-9.0-r2-gaming
+
+      - name: Assemble the distribution
+        run: |
+          DIST=EngineOS-linux-x64
+          mkdir -p "$DIST/images"
+          cp target/release/engine01 "$DIST/EngineOS"
+          cp target/release/engine-cli "$DIST/engine-cli"
+          cp scripts/dist/EngineOS.sh "$DIST/"
+          cp scripts/dist/README-linux.txt "$DIST/README.txt"
+          cp engineos-9.0-r2-gaming.tar.gz "$DIST/images/"
+          chmod +x "$DIST/EngineOS" "$DIST/EngineOS.sh"
+          # the OS bundle is already a .tar.gz: store, do not re-deflate
+          zip -0 -q -r "$DIST.zip" "$DIST"
+          ls -la "$DIST.zip"
+
+      - name: Upload the distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: EngineOS-linux-x64
+          path: EngineOS-linux-x64.zip
+
+      - name: Attach to release (on release)
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: EngineOS-linux-x64.zip
+
+  dist-windows:
+    name: Distribution bundle (Windows x64)
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+
+      # engine-core drives WHPX on Windows (cfg(target_os = "windows")
+      # dependency mapping in both crates' Cargo.tomls); the -p selection
+      # keeps the Android-only enginehelper out of the build.
+      - name: Build the emulator (UI + headless CLI)
+        run: cargo build --release -p engine-ui -p engine-cli
+
+      - name: Download the EngineOS bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: engineos-9.0-r2-gaming
+
+      - name: Assemble the distribution
+        shell: pwsh
+        run: |
+          $dist = "EngineOS-windows-x64"
+          New-Item -ItemType Directory -Force -Path "$dist\images" | Out-Null
+          Copy-Item target\release\engine01.exe "$dist\EngineOS.exe"
+          Copy-Item target\release\engine-cli.exe "$dist\engine-cli.exe"
+          Copy-Item scripts\dist\README-windows.txt "$dist\README.txt"
+          Copy-Item engineos-9.0-r2-gaming.tar.gz "$dist\images\"
+          Compress-Archive -Path "$dist" -DestinationPath "$dist.zip"
+          Get-Item "$dist.zip" | Select-Object Name,Length
+
+      - name: Upload the distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: EngineOS-windows-x64
+          path: EngineOS-windows-x64.zip
+
+      - name: Attach to release (on release)
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: EngineOS-windows-x64.zip
+
+  dist-proof:
+    name: Distribution proof (unzip, import, boot Android)
+    needs: dist-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check KVM
+        run: |
+          ls -la /dev/kvm
+          # GitHub runners ship /dev/kvm as 0660 root:kvm; grant access so
+          # the engine can use it (desktop users: join the kvm group).
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Download the distribution
+        uses: actions/download-artifact@v4
+        with:
+          name: EngineOS-linux-x64
+
+      - name: Unpack it exactly as a user would
+        run: |
+          unzip -q EngineOS-linux-x64.zip
+          ls -la EngineOS-linux-x64 EngineOS-linux-x64/images
+
+      # The shipped engine-cli does the import (same extract+verify path
+      # as the UI's first-run auto-import of images/*.tar.gz next to the
+      # binary - the distribution layout).
+      - name: Import the bundled image with the shipped CLI
+        run: |
+          cd EngineOS-linux-x64
+          ./engine-cli import --archive images/engineos-9.0-r2-gaming.tar.gz | tee ../import-output.txt
+
+      # Then boot the imported image with the SAME shipped binary: sparse
+      # data disk double the template size (512 MiB) so the guest's
+      # first-boot resize2fs has real work to do.
+      - name: Boot the imported image with the shipped CLI
+        run: |
+          cd EngineOS-linux-x64
+          cp images/engineos-9.0-r2-gaming/data-template.img data.img
+          truncate -s 512M data.img
+          set -o pipefail
+          ./engine-cli boot-test \
+            --kernel images/engineos-9.0-r2-gaming/kernel \
+            --initrd images/engineos-9.0-r2-gaming/ramdisk.img \
+            --disk images/engineos-9.0-r2-gaming/disk.img --disk data.img \
+            --mem 2048 --vcpus 2 \
+            --cmdline "earlyprintk=serial,ttyS0,115200" \
+            --expect "Linux version" \
+            --expect "Run /init as init process" \
+            --expect "found at /dev/vda" \
+            --linger 0 \
+            --timeout 300 2>&1 | tee ../dist-boot-output.txt
+          echo "--- resize evidence (non-gating):"
+          grep -i "resize\|data fs" ../dist-boot-output.txt | head -6 || true
+
+      - name: Upload the distribution proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engineos-dist-proof
+          path: |
+            import-output.txt
+            dist-boot-output.txt
+          if-no-files-found: warn

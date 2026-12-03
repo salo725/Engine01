@@ -66,6 +66,7 @@ impl InstancesView {
                             vcpus: 2,
                             screen_w: 1280,
                             screen_h: 720,
+                            data_mb: crate::config::DEFAULT_DATA_MB,
                         });
                         app.cfg.save();
                         self.creating = false;

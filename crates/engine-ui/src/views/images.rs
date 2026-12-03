@@ -32,13 +32,41 @@ impl ImagesView {
         }
     }
 
-    fn images_dir() -> PathBuf {
+    pub(crate) fn images_dir() -> PathBuf {
         let home = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .unwrap_or_else(|_| ".".into());
         let d = PathBuf::from(home).join(".engine01").join("images");
         let _ = std::fs::create_dir_all(&d);
         d
+    }
+
+    /// Find an EngineOS bundle archive shipped next to the executable
+    /// (the distribution layout: `images/<name>.tar.gz` next to the
+    /// binary, or a `<name>.tar.gz` directly alongside it). Returns the
+    /// first match, sorted by name - the distribution ships exactly one.
+    pub(crate) fn find_bundle_archive() -> Option<PathBuf> {
+        let exe = std::env::current_exe().ok()?;
+        let exe_dir = exe.parent()?;
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        for sub in ["images", "."] {
+            // a missing subdirectory simply contributes no candidates
+            // (a dev build has no images/ dir next to target/debug)
+            if let Ok(rd) = std::fs::read_dir(exe_dir.join(sub)) {
+                let mut found: Vec<PathBuf> = rd
+                    .filter_map(|e| e.ok())
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.file_name()
+                            .map(|n| n.to_string_lossy().ends_with(".tar.gz"))
+                            .unwrap_or(false)
+                    })
+                    .collect();
+                found.sort();
+                candidates.extend(found);
+            }
+        }
+        candidates.into_iter().next()
     }
 
     /// Render.

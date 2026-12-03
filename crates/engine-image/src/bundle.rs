@@ -63,16 +63,30 @@ pub fn verify_sums(bundle_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Copy the data template into an instance directory (first boot).
+/// Copy the data template into an instance directory (first boot) and
+/// sparse-extend it to `data_mb` MiB. The copy is instant (the template
+/// is small); the extension is sparse - only written blocks occupy host
+/// space - and the guest's first-boot script grows the ext4 fs onto it
+/// (`resize2fs /dev/vdb`, idempotent). A `data_mb` of 0 keeps the
+/// template's size.
 pub fn instantiate_data_template(
     bundle: &EngineImage,
     instance_data: &Path,
+    data_mb: u64,
 ) -> Result<PathBuf, String> {
     if instance_data.exists() {
         return Ok(instance_data.to_path_buf());
     }
     std::fs::copy(&bundle.paths.data_template, instance_data)
         .map_err(|e| format!("copy data template: {e}"))?;
+    if data_mb > 0 {
+        let f = std::fs::OpenOptions::new()
+            .write(true)
+            .open(instance_data)
+            .map_err(|e| format!("open data disk: {e}"))?;
+        f.set_len(data_mb * 1024 * 1024)
+            .map_err(|e| format!("extend data disk: {e}"))?;
+    }
     Ok(instance_data.to_path_buf())
 }
 

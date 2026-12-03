@@ -63,6 +63,17 @@ enum Cmd {
         #[arg(long, default_value_t = 0)]
         timeout: u64,
     },
+    /// Import an EngineOS bundle (.tar.gz): extract, verify the embedded
+    /// SHA256SUMS, and print the manifest. Prints the bundle directory
+    /// whose kernel/initrd/disk files `run` and `boot-test` take.
+    Import {
+        /// Bundle archive (.tar.gz).
+        #[arg(long)]
+        archive: PathBuf,
+        /// Directory to extract into (default: next to the archive).
+        #[arg(long)]
+        dest: Option<PathBuf>,
+    },
     /// Run and wait until console markers appear (CI boot test).
     BootTest {
         #[arg(long)]
@@ -182,6 +193,36 @@ fn build_cfg(
     Ok(c)
 }
 
+/// `engine-cli import`: extract a bundle archive, verify it, print the
+/// manifest and the bundle directory.
+fn cmd_import(archive: &std::path::Path, dest: Option<&std::path::Path>) -> Result<(), String> {
+    let dest_dir = dest.map(|d| d.to_path_buf()).unwrap_or_else(|| {
+        archive
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."))
+    });
+    println!("engine-cli: extracting {} ...", archive.display());
+    let dir = engine_image::bundle::extract_bundle(archive, &dest_dir)?;
+    engine_image::bundle::verify_sums(&dir)?;
+    let img = engine_image::EngineImage::open(&dir)?;
+    let m = &img.manifest;
+    println!(
+        "engine-cli: imported {} v{} (Android {})",
+        m.name, m.version, m.android
+    );
+    println!("engine-cli: bundle dir: {}", dir.display());
+    println!("engine-cli: kernel: {}", img.paths.kernel.display());
+    println!("engine-cli: ramdisk: {}", img.paths.ramdisk.display());
+    println!("engine-cli: disk: {}", img.paths.disk.display());
+    println!(
+        "engine-cli: data template: {}",
+        img.paths.data_template.display()
+    );
+    println!("engine-cli: cmdline: {}", m.kernel_cmdline);
+    Ok(())
+}
+
 fn main() {
     let cli = Cli::parse();
     let code = match cli.cmd {
@@ -220,6 +261,13 @@ fn main() {
                 }
             }
         }
+        Cmd::Import { archive, dest } => match cmd_import(&archive, dest.as_deref()) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("engine-cli: {e}");
+                1
+            }
+        },
         Cmd::BootTest {
             kernel,
             initrd,

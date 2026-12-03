@@ -69,6 +69,19 @@ pub struct Instance {
     /// Screen resolution.
     pub screen_w: u32,
     pub screen_h: u32,
+    /// Data disk size (MiB). The bundle ships a small template; first
+    /// boot sparse-extends the copy to this size and the guest's
+    /// first-boot script grows the fs onto it.
+    #[serde(default = "default_data_mb")]
+    pub data_mb: u64,
+}
+
+/// Default data disk size: 8 GiB (sparse on the host - only written
+/// blocks occupy space).
+pub const DEFAULT_DATA_MB: u64 = 8192;
+
+fn default_data_mb() -> u64 {
+    DEFAULT_DATA_MB
 }
 
 impl Instance {
@@ -82,6 +95,7 @@ impl Instance {
             vcpus: 2,
             screen_w: 1280,
             screen_h: 720,
+            data_mb: DEFAULT_DATA_MB,
         }
     }
 }
@@ -190,7 +204,7 @@ impl AppConfig {
         std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
         let data_path = data_dir.join("data.img");
         if !data_path.exists() {
-            engine_image::bundle::instantiate_data_template(&image, &data_path)?;
+            engine_image::bundle::instantiate_data_template(&image, &data_path, inst.data_mb)?;
         }
         let mut forwards = vec![PortForward {
             host_addr: "127.0.0.1".into(),
