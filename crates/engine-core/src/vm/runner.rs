@@ -657,11 +657,40 @@ impl Machine {
         self.helper.send_touch_up();
     }
 
+    /// Touch on multi-touch slot `slot`, in screen pixels. `down` is
+    /// Some(true) for a touch-down, None for a move and Some(false)
+    /// for a touch-up. Slot 0 goes out as the version 1 kinds 1/2/3
+    /// (an older guest helper still understands it); slots 1.. use the
+    /// version 2 kinds 7/8/9 with the slot in the last word.
+    pub fn helper_touch_slot(&self, slot: u8, x: u32, y: u32, down: Option<bool>) {
+        let (w, hh, _) = self.screen_mode();
+        if w == 0 || hh == 0 {
+            return;
+        }
+        let (ax, ay) = crate::vm::helper::pixel_to_abs(x, y, w, hh);
+        let kind = match (slot, down) {
+            (0, Some(true)) => 1,
+            (0, None) => 2,
+            (0, Some(false)) => 3,
+            (_, Some(true)) => 7,
+            (_, None) => 8,
+            (_, Some(false)) => 9,
+        };
+        self.helper.send_raw(kind, ax, ay, slot as u32);
+    }
+
     /// Key event through the helper's uinput keyboard (`code` is a
     /// Linux EVDDEV key code - KEY_BACK is 158, KEY_ENTER is 28; not
     /// Android keycodes, where BACK would be 4).
     pub fn helper_key(&self, code: u32, down: bool) {
         self.helper.send_key(code, down);
+    }
+
+    /// One raw enginehelper event (protocol v2): kinds 7/8/9 are a
+    /// touch down/move/up on multi-touch slot `c` (slot 0 keeps the
+    /// v1 kinds 1/2/3), kinds 10+ are guest commands (shake, rotate).
+    pub fn helper_event(&self, kind: u32, a: u32, b: u32, c: u32) {
+        self.helper.send_raw(kind, a, b, c);
     }
 
     /// Liveness ping; a connected guest helper answers with a pong

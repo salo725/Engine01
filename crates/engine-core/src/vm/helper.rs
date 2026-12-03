@@ -424,6 +424,16 @@ impl HelperRoute {
             HelperRoute::Tcp(h) => h.send_ping(),
         }
     }
+
+    /// One raw wire event (protocol v2 kinds: multi-touch slots 7..9,
+    /// guest commands 10..). Older guest helpers ignore unknown kinds.
+    pub(crate) fn send_raw(&self, kind: u32, a: u32, b: u32, c: u32) {
+        match self {
+            HelperRoute::Off => {}
+            HelperRoute::Serial(s) => s.push(encode(kind, a, b, c)),
+            HelperRoute::Tcp(h) => h.push(encode(kind, a, b, c)),
+        }
+    }
 }
 
 /// Read the 8-byte E01H hello with a bounded wait.

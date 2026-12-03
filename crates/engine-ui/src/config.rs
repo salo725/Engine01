@@ -1,7 +1,9 @@
 //! Application configuration: settings, instances and persistence.
 //!
 //! Stored as `~/.engine01/config.json` (portable across Windows/Linux;
-//! `$HOME`/`%USERPROFILE%` respectively).
+//! `$HOME`/`%USERPROFILE%` respectively). Every field added after the
+//! first release carries a serde default, so a config written by an
+//! older build still loads instead of being reset.
 
 use engine_core::config::{DiskConfig, PortForward, ScreenConfig, VmConfig};
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,9 @@ pub struct InputCfg {
     pub deadzone: f32,
     /// Mouse-look sensitivity multiplier.
     pub sensitivity: f32,
+    /// Draw the keymap controls over the guest screen while playing.
+    #[serde(default = "default_true")]
+    pub show_overlay: bool,
 }
 
 /// Audio settings (guest-side volume; see docs for the audio roadmap).
@@ -46,13 +51,90 @@ pub struct AudioCfg {
     pub mute: bool,
 }
 
-/// Shortcut settings (display-only reference).
+/// General settings.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GeneralCfg {
+    /// Boot the active instance as soon as the window opens (the
+    /// open-it-and-Android-boots behavior).
+    #[serde(default = "default_true")]
+    pub auto_start: bool,
+    /// Pause the instance while the window has no focus (saves battery
+    /// and CPU when the emulator sits in the background).
+    #[serde(default)]
+    pub pause_on_focus_loss: bool,
+}
+
+impl Default for GeneralCfg {
+    fn default() -> Self {
+        GeneralCfg {
+            auto_start: true,
+            pause_on_focus_loss: false,
+        }
+    }
+}
+
+/// Display settings.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DisplayCfg {
+    /// Guest screen redraw rate cap: 30 / 60 / 120 fps.
+    #[serde(default = "default_fps")]
+    pub fps: u32,
+    /// Smooth (linear) scaling of the guest screen; off = sharp pixels.
+    #[serde(default = "default_true")]
+    pub smooth_scaling: bool,
+    /// Show the frame rate in the status bar while an instance runs.
+    #[serde(default)]
+    pub show_fps: bool,
+}
+
+impl Default for DisplayCfg {
+    fn default() -> Self {
+        DisplayCfg {
+            fps: 60,
+            smooth_scaling: true,
+            show_fps: false,
+        }
+    }
+}
+
+/// Default redraw rate.
+pub const DEFAULT_FPS: u32 = 60;
+
+fn default_fps() -> u32 {
+    DEFAULT_FPS
+}
+
+/// Shortcut settings. Every value is a shortcut string: modifier tokens
+/// (`Ctrl`, `Shift`, `Alt`) joined by `+` to one logical key name
+/// (`KeyP`, `F11`, `Escape`, `ArrowUp`, `Backquote`, `MouseLeft`...).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShortcutsCfg {
     pub fullscreen: String,
     pub pause: String,
     pub screenshot: String,
     pub open_settings: String,
+    /// Open / close the key-mapping overlay editor.
+    #[serde(default = "default_keymap")]
+    pub keymap: String,
+    /// Toggle mouse capture for looking around (the "cursor toggle").
+    #[serde(default = "default_toggle_cursor")]
+    pub toggle_cursor: String,
+    #[serde(default = "default_shake")]
+    pub shake: String,
+    #[serde(default = "default_rotate")]
+    pub rotate: String,
+    #[serde(default = "default_back")]
+    pub back: String,
+    #[serde(default = "default_home")]
+    pub home: String,
+    #[serde(default = "default_recents")]
+    pub recents: String,
+    #[serde(default = "default_volume_up")]
+    pub volume_up: String,
+    #[serde(default = "default_volume_down")]
+    pub volume_down: String,
+    #[serde(default = "default_volume_mute")]
+    pub volume_mute: String,
 }
 
 /// One instance (an Android "device").
@@ -80,6 +162,16 @@ pub struct Instance {
 /// blocks occupy space).
 pub const DEFAULT_DATA_MB: u64 = 8192;
 
+/// Resolutions the instance settings offer (landscape first, then a
+/// portrait one for apps that expect a phone).
+pub const RESOLUTIONS: [(u32, u32); 5] = [
+    (960, 540),
+    (1280, 720),
+    (1600, 900),
+    (1920, 1080),
+    (720, 1280),
+];
+
 fn default_data_mb() -> u64 {
     DEFAULT_DATA_MB
 }
@@ -98,6 +190,29 @@ impl Instance {
             data_mb: DEFAULT_DATA_MB,
         }
     }
+
+    /// `1280 x 720` style label.
+    pub fn resolution(&self) -> String {
+        format!("{} x {}", self.screen_w, self.screen_h)
+    }
+
+    /// Data disk of this instance (`<images>/../instances/<id>/data.img`).
+    pub fn data_path(&self) -> PathBuf {
+        instance_dir(&self.image_dir, &self.id).join("data.img")
+    }
+
+    /// Size of the data disk on the host, in bytes (0 when absent).
+    pub fn data_bytes(&self) -> u64 {
+        std::fs::metadata(self.data_path()).map(|m| m.len()).unwrap_or(0)
+    }
+}
+
+/// The instance's private directory next to the imported images.
+pub fn instance_dir(image_dir: &str, id: &str) -> PathBuf {
+    PathBuf::from(image_dir)
+        .parent()
+        .map(|p| p.join("instances").join(id))
+        .unwrap_or_else(|| PathBuf::from("instances").join(id))
 }
 
 /// The whole application configuration.
@@ -109,9 +224,73 @@ pub struct AppConfig {
     pub input: InputCfg,
     pub audio: AudioCfg,
     pub shortcuts: ShortcutsCfg,
+    #[serde(default)]
+    pub general: GeneralCfg,
+    #[serde(default)]
+    pub display: DisplayCfg,
+    /// Id of the keymap profile that was active last time (a JSON file
+    /// under `~/.engine01/keymaps/`).
+    #[serde(default)]
+    pub active_keymap: Option<String>,
     /// Paths of recently installed APKs (for the library before the guest
     /// is up).
     pub recent_apks: Vec<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_keymap() -> String {
+    "Ctrl+KeyK".into()
+}
+fn default_toggle_cursor() -> String {
+    "Backquote".into()
+}
+fn default_shake() -> String {
+    "F9".into()
+}
+fn default_rotate() -> String {
+    "F10".into()
+}
+fn default_back() -> String {
+    "Escape".into()
+}
+fn default_home() -> String {
+    "Ctrl+KeyH".into()
+}
+fn default_recents() -> String {
+    "Ctrl+KeyR".into()
+}
+fn default_volume_up() -> String {
+    "Ctrl+ArrowUp".into()
+}
+fn default_volume_down() -> String {
+    "Ctrl+ArrowDown".into()
+}
+fn default_volume_mute() -> String {
+    "Ctrl+KeyM".into()
+}
+
+impl Default for ShortcutsCfg {
+    fn default() -> Self {
+        ShortcutsCfg {
+            fullscreen: "F11".into(),
+            pause: "Ctrl+KeyP".into(),
+            screenshot: "Ctrl+KeyS".into(),
+            open_settings: "Ctrl+Comma".into(),
+            keymap: default_keymap(),
+            toggle_cursor: default_toggle_cursor(),
+            shake: default_shake(),
+            rotate: default_rotate(),
+            back: default_back(),
+            home: default_home(),
+            recents: default_recents(),
+            volume_up: default_volume_up(),
+            volume_down: default_volume_down(),
+            volume_mute: default_volume_mute(),
+        }
+    }
 }
 
 impl Default for AppConfig {
@@ -129,30 +308,56 @@ impl Default for AppConfig {
                 capture_keyboard: true,
                 deadzone: 0.15,
                 sensitivity: 1.0,
+                show_overlay: true,
             },
             audio: AudioCfg {
                 volume: 11,
                 mute: false,
             },
-            shortcuts: ShortcutsCfg {
-                fullscreen: "F11".into(),
-                pause: "Ctrl+P".into(),
-                screenshot: "Ctrl+S".into(),
-                open_settings: "Ctrl+,".into(),
-            },
+            shortcuts: ShortcutsCfg::default(),
+            general: GeneralCfg::default(),
+            display: DisplayCfg::default(),
+            active_keymap: None,
             recent_apks: Vec::new(),
         }
     }
 }
 
-/// Where the config lives.
-pub fn config_path() -> PathBuf {
+/// The application's settings directory: `~/.engine01/`.
+pub fn app_dir() -> PathBuf {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".into());
     let dir = PathBuf::from(home).join(".engine01");
     let _ = std::fs::create_dir_all(&dir);
-    dir.join("config.json")
+    dir
+}
+
+/// Where the config lives.
+pub fn config_path() -> PathBuf {
+    app_dir().join("config.json")
+}
+
+/// Where saved keymap profiles live.
+pub fn keymaps_dir() -> PathBuf {
+    let dir = app_dir().join("keymaps");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Where screenshots of the guest screen are saved.
+pub fn screenshots_dir() -> PathBuf {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".into());
+    let dir = PathBuf::from(home).join("Pictures").join("Engine01");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Where the log file lives.
+pub fn log_path() -> PathBuf {
+    app_dir().join("engine01.log")
 }
 
 impl AppConfig {
@@ -197,10 +402,7 @@ impl AppConfig {
     pub fn vm_config(&self, inst: &Instance) -> Result<VmConfig, String> {
         let image = engine_image::EngineImage::open(&PathBuf::from(&inst.image_dir))
             .map_err(|e| format!("EngineOS image: {e}"))?;
-        let data_dir = PathBuf::from(&inst.image_dir)
-            .parent()
-            .map(|p| p.join("instances").join(&inst.id))
-            .unwrap_or_else(|| PathBuf::from("instances").join(&inst.id));
+        let data_dir = instance_dir(&inst.image_dir, &inst.id);
         std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
         let data_path = data_dir.join("data.img");
         if !data_path.exists() {
@@ -271,5 +473,37 @@ mod tests {
         let c2: AppConfig = serde_json::from_str(&s).unwrap();
         assert_eq!(c2.instances[0].name, "Engine-1");
         assert!(c2.active_instance().is_some());
+        assert_eq!(c2.display.fps, 60);
+    }
+
+    /// A config written by the first release (no general / display /
+    /// keymap shortcut fields) must load with the new defaults instead of
+    /// being thrown away.
+    #[test]
+    fn version_1_config_still_loads() {
+        let old = r#"{
+            "instances": [],
+            "last_instance": null,
+            "network": {"nat": true, "adb_host_port": 5555, "dns": "1.1.1.1", "extra_forwards": []},
+            "input": {"capture_keyboard": true, "deadzone": 0.15, "sensitivity": 1.0},
+            "audio": {"volume": 11, "mute": false},
+            "shortcuts": {"fullscreen": "F11", "pause": "Ctrl+P", "screenshot": "Ctrl+S", "open_settings": "Ctrl+,"},
+            "recent_apks": []
+        }"#;
+        let c: AppConfig = serde_json::from_str(old).unwrap();
+        assert!(c.general.auto_start);
+        assert!(c.input.show_overlay);
+        assert_eq!(c.shortcuts.shake, "F9");
+        assert_eq!(c.shortcuts.toggle_cursor, "Backquote");
+        assert_eq!(c.display.fps, DEFAULT_FPS);
+    }
+
+    #[test]
+    fn instance_paths_stay_next_to_the_images() {
+        let i = Instance::default_first("/images/engineos".into());
+        assert_eq!(
+            i.data_path(),
+            PathBuf::from("/images/instances/main/data.img")
+        );
     }
 }

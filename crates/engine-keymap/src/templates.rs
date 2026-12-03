@@ -2,7 +2,7 @@
 //! the on-screen control layout each game ships with; sizes are normalized
 //! against screen height.
 
-use crate::{Button, ButtonMode, KeymapProfile};
+use crate::{AndroidKey, Button, ButtonMode, KeymapProfile, WidgetKeys};
 
 fn btn(id: &str, label: &str, x: f32, y: f32, size: f32, key: &str, mode: ButtonMode) -> Button {
     Button {
@@ -14,7 +14,53 @@ fn btn(id: &str, label: &str, x: f32, y: f32, size: f32, key: &str, mode: Button
         key: key.into(),
         mode,
         color: None,
+        keys: WidgetKeys::default(),
     }
+}
+
+/// A joystick, D-pad or axis widget bound to four direction keys.
+fn dir_btn(
+    id: &str,
+    label: &str,
+    x: f32,
+    y: f32,
+    size: f32,
+    mode: ButtonMode,
+    up: &str,
+    down: &str,
+    left: &str,
+    right: &str,
+) -> Button {
+    Button {
+        id: id.into(),
+        label: label.into(),
+        x,
+        y,
+        size,
+        key: String::new(),
+        mode,
+        color: None,
+        keys: WidgetKeys {
+            up: up.into(),
+            down: down.into(),
+            left: left.into(),
+            right: right.into(),
+        },
+    }
+}
+
+/// The cursor toggle every shooter profile carries: while captured, the
+/// host mouse looks around instead of moving a guest cursor.
+fn cursor_btn(x: f32, y: f32) -> Button {
+    btn(
+        "cursor",
+        "Cursor",
+        x,
+        y,
+        0.07,
+        "Backquote",
+        ButtonMode::CursorToggle,
+    )
 }
 
 /// Free Fire default profile.
@@ -24,8 +70,20 @@ pub fn free_fire() -> KeymapProfile {
         game: "Free Fire".into(),
         name: "Free Fire - Default".into(),
         sensitivity: 1.0,
+        opacity: 0.6,
         buttons: vec![
-            btn("move", "Move", 0.18, 0.76, 0.30, "WASD", ButtonMode::Move),
+            dir_btn(
+                "move",
+                "Move",
+                0.18,
+                0.76,
+                0.30,
+                ButtonMode::Move,
+                "KeyW",
+                "KeyS",
+                "KeyA",
+                "KeyD",
+            ),
             btn(
                 "aim",
                 "Aim",
@@ -35,6 +93,7 @@ pub fn free_fire() -> KeymapProfile {
                 "MouseRight",
                 ButtonMode::Aim,
             ),
+            cursor_btn(0.50, 0.94),
             btn(
                 "fire",
                 "Fire",
@@ -77,8 +136,20 @@ pub fn pubg_mobile() -> KeymapProfile {
         game: "PUBG Mobile".into(),
         name: "PUBG Mobile - Default".into(),
         sensitivity: 1.0,
+        opacity: 0.6,
         buttons: vec![
-            btn("move", "Move", 0.16, 0.78, 0.32, "WASD", ButtonMode::Move),
+            dir_btn(
+                "move",
+                "Move",
+                0.16,
+                0.78,
+                0.32,
+                ButtonMode::Move,
+                "KeyW",
+                "KeyS",
+                "KeyA",
+                "KeyD",
+            ),
             btn(
                 "aim",
                 "Aim",
@@ -88,6 +159,7 @@ pub fn pubg_mobile() -> KeymapProfile {
                 "MouseRight",
                 ButtonMode::Aim,
             ),
+            cursor_btn(0.50, 0.94),
             btn(
                 "fire",
                 "Fire",
@@ -144,8 +216,20 @@ pub fn pubg_flash_2026() -> KeymapProfile {
         game: "PUBG Flash 2026".into(),
         name: "PUBG Flash 2026 - Default".into(),
         sensitivity: 1.1,
+        opacity: 0.6,
         buttons: vec![
-            btn("move", "Move", 0.16, 0.78, 0.32, "WASD", ButtonMode::Move),
+            dir_btn(
+                "move",
+                "Move",
+                0.16,
+                0.78,
+                0.32,
+                ButtonMode::Move,
+                "KeyW",
+                "KeyS",
+                "KeyA",
+                "KeyD",
+            ),
             btn(
                 "aim",
                 "Aim",
@@ -155,6 +239,7 @@ pub fn pubg_flash_2026() -> KeymapProfile {
                 "MouseRight",
                 ButtonMode::Aim,
             ),
+            cursor_btn(0.50, 0.94),
             btn(
                 "fire",
                 "Fire",
@@ -212,13 +297,15 @@ pub fn pubg_flash_2026() -> KeymapProfile {
     }
 }
 
-/// Generic profile for touch-only apps.
+/// Generic profile for touch-only apps: the pointer taps, Escape is the
+/// Android Back key.
 pub fn generic() -> KeymapProfile {
     KeymapProfile {
         id: "generic-default".into(),
         game: "Generic".into(),
         name: "Generic - Default".into(),
         sensitivity: 1.0,
+        opacity: 0.6,
         buttons: vec![
             btn(
                 "tap1",
@@ -229,14 +316,90 @@ pub fn generic() -> KeymapProfile {
                 "MouseLeft",
                 ButtonMode::Tap,
             ),
-            btn("back", "Back", 0.94, 0.06, 0.08, "Escape", ButtonMode::Tap),
+            btn(
+                "back",
+                "Back",
+                0.94,
+                0.06,
+                0.08,
+                "Escape",
+                ButtonMode::Android(AndroidKey::Back),
+            ),
+        ],
+    }
+}
+
+/// Arcade / platform profile: an arrow-key D-pad, two action buttons and
+/// keyboard look axes.
+pub fn arcade() -> KeymapProfile {
+    KeymapProfile {
+        id: "arcade-default".into(),
+        game: "Arcade & platformers".into(),
+        name: "Arcade - D-pad and A/B".into(),
+        sensitivity: 1.0,
+        opacity: 0.6,
+        buttons: vec![
+            dir_btn(
+                "dpad",
+                "D-pad",
+                0.20,
+                0.74,
+                0.34,
+                ButtonMode::DPad,
+                "ArrowUp",
+                "ArrowDown",
+                "ArrowLeft",
+                "ArrowRight",
+            ),
+            btn("action-a", "A", 0.82, 0.70, 0.13, "KeyJ", ButtonMode::Tap),
+            btn("action-b", "B", 0.92, 0.60, 0.11, "KeyK", ButtonMode::Tap),
+            dir_btn(
+                "look-x",
+                "Look X",
+                0.62,
+                0.50,
+                0.12,
+                ButtonMode::AxisX,
+                "",
+                "",
+                "KeyQ",
+                "KeyE",
+            ),
+            dir_btn(
+                "look-y",
+                "Look Y",
+                0.70,
+                0.50,
+                0.12,
+                ButtonMode::AxisY,
+                "KeyR",
+                "KeyF",
+                "",
+                "",
+            ),
+            cursor_btn(0.50, 0.94),
+            btn(
+                "back",
+                "Back",
+                0.94,
+                0.06,
+                0.08,
+                "Escape",
+                ButtonMode::Android(AndroidKey::Back),
+            ),
         ],
     }
 }
 
 /// All built-in templates.
 pub fn all() -> Vec<KeymapProfile> {
-    vec![free_fire(), pubg_mobile(), pubg_flash_2026(), generic()]
+    vec![
+        free_fire(),
+        pubg_mobile(),
+        pubg_flash_2026(),
+        arcade(),
+        generic(),
+    ]
 }
 
 #[cfg(test)]
